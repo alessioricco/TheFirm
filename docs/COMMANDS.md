@@ -608,8 +608,8 @@ dossiers (`config/research.yaml`) run at once, oldest first; the rest wait.
 Each keeps the budget it was opened with (trials, hours, tokens, cloud
 spend) and is closed when it has spent one.
 
-These commands manage the floor; **none of them starts a model or a
-backtest yet**: researchers run with the researcher agent (milestone 3, M4).
+Only `firm research floor` runs researchers (a local model, Certo and
+counted backtests); the other commands read or steer the floor.
 Every change is an OWNER_COMMAND event in the ledger, and every stage change
 a DOSSIER event (never the hypothesis or notes).
 
@@ -717,6 +717,41 @@ clears it. The last one set counts.
 ```bash
 uv run firm research brief --text "prefer 1h and 4h; stay uncorrelated with the daily MA"
 uv run firm research brief            # show it
+```
+
+### firm research floor
+
+Runs the researchers: one tick at a time, each running dossier's researcher
+takes one step (hypothesis through the local model, code through Certo in
+its sandbox, counted research backtests, then one submission to the
+verifier). It stops when no dossier is left to run, or keeps waiting with
+`--wait`. Owner commands (`pause`, `close`, `redirect`, `start`, the
+dashboard's buttons) apply at the next tick, so a running floor is steered
+from another terminal. Only one floor runs at a time (a lock in the state
+root); a second one exits with code 3. A tick that fails (model server or
+Certo down) is retried after a growing pause; after three failures in a row
+the floor stops with exit code 1, and the dossiers keep their state.
+Ctrl-C or SIGTERM stop it (exit 130). Researchers see only datasets built
+entirely from real downloads, unless `--synthetic-ok` (for a scratch demo;
+a verdict on synthetic data can never deploy).
+
+Needs Certo's settings (`private/certo-mcp.env`, [CERTO.md](CERTO.md)) and
+the model server. Everything goes to `<state>/logs/research-floor.log`.
+
+| Option | Meaning |
+| --- | --- |
+| `--wait` | when idle, keep waiting for new dossiers |
+| `--poll-seconds` | how often an idle floor checks (default 60; also the back-off step) |
+| `--max-ticks` | stop after this many ticks |
+| `--certo-minutes` | time limit of one Certo code task (default 20) |
+| `--backtests` | research backtests per dossier before it submits (default 6, within its trial budget) |
+| `--synthetic-ok` | also research on synthetic data (scratch demos only) |
+| `--config`, `--root`, `--state-root` | as above |
+
+```bash
+caffeinate -is uv run firm research floor
+tail -f state/logs/research-floor.log       # in another terminal
+uv run firm research pause d-20261209-1a2b3c --reason "enough for today"
 ```
 
 ### Brief proposals from the senior quant

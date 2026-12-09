@@ -162,10 +162,13 @@ def test_repeated_or_bad_params_end_the_search_with_a_submission(tmp_path) -> No
 
 def test_no_dataset_means_no_backtest(tmp_path) -> None:
     certo = FakeCerto([CodeResult("verified", True, CODE)])
-    manager, store, desk, did = floor(tmp_path, FakeModel([HYPOTHESIS]), certo, datasets=False)
+    model = FakeModel([HYPOTHESIS])
+    manager, store, desk, did = floor(tmp_path, model, certo, datasets=False)
     run(manager, ModelResearcher())
     d = store.get(did)
     assert d.stage is Stage.CLOSED and "no dataset" in d.closed_reason and desk.trials == 0
+    # checked before any work: no model call, no Certo task, no hypothesis
+    assert model.prompts == [] and certo.tasks == [] and d.hypothesis is None
 
 
 def test_helpers() -> None:

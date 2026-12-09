@@ -3,8 +3,8 @@
 They manage dossiers (start, pause, resume, redirect, close), the floor
 brief, and show the floor (who runs, who waits, budgets used). Every change
 is an OWNER_COMMAND ledger event; stage changes are DOSSIER events too.
-Running researchers comes with the researcher agent (M4): until then no
-command here starts a model or a backtest.
+Only `firm research floor` runs researchers (models, Certo, counted
+backtests); every other command here only reads or steers.
 """
 
 from __future__ import annotations
@@ -164,6 +164,54 @@ def cmd_brief(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_floor(args: argparse.Namespace) -> int:
+    """Run the research floor until no dossier is left to run (or keep waiting)."""
+    import asyncio
+    import signal
+
+    from firm.control.cli import _tee_log
+    from firm.control.floor import LOG_FILE, FloorBusy, FloorRun, floor_lock
+    from firm.control.research import ResearchSession
+    from firm.data.store import data_root
+    from firm.research.agent import ModelResearcher
+    from firm.verify.state import state_root
+
+    root, state = data_root(args.root), state_root(args.state_root)
+
+    async def go() -> int:
+        async with ResearchSession(
+            config_root=Path(args.config),
+            data_root=root,
+            state_root=state,
+            certo_minutes=args.certo_minutes,
+            real_data_only=not args.synthetic_ok,
+        ) as session:
+            return await FloorRun(
+                session.manager,
+                ModelResearcher(backtests=args.backtests),
+                log,
+                wait=args.wait,
+                poll_seconds=args.poll_seconds,
+                max_ticks=args.max_ticks,
+            ).run()
+
+    def stop(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    try:
+        with floor_lock(state):
+            log = _tee_log(state, LOG_FILE)
+            signal.signal(signal.SIGTERM, stop)
+            try:
+                return asyncio.run(go())
+            except KeyboardInterrupt:
+                log("stopped by the owner (interrupt); the dossiers keep their state")
+                return 130
+    except FloorBusy as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 3
+
+
 def add_research_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     rs = sub.add_parser(
         "research", help="the research floor: dossiers, briefs, budgets"
@@ -221,7 +269,35 @@ def add_research_parser(sub: argparse._SubParsersAction) -> None:  # type: ignor
     group.add_argument("--clear", action="store_true", help="remove the floor brief")
     br.set_defaults(func=cmd_brief)
 
-    for cmd in (st, ls, sh, pa, re_, rd, cl, br):
+    fl = rs.add_parser(
+        "floor",
+        help="run the researchers (models, Certo, counted backtests) until none is left to run",
+    )
+    fl.add_argument("--wait", action="store_true", help="when idle, keep waiting for new dossiers")
+    fl.add_argument(
+        "--poll-seconds",
+        type=float,
+        default=60.0,
+        help="how often an idle floor checks for dossiers (and the back-off step)",
+    )
+    fl.add_argument("--max-ticks", type=int, help="stop after this many ticks")
+    fl.add_argument(
+        "--certo-minutes", type=int, default=20, help="time limit of one Certo code task"
+    )
+    fl.add_argument(
+        "--backtests",
+        type=int,
+        default=6,
+        help="research backtests per dossier before it submits (within its trial budget)",
+    )
+    fl.add_argument(
+        "--synthetic-ok",
+        action="store_true",
+        help="also research on synthetic data (scratch demos; such verdicts never deploy)",
+    )
+    fl.set_defaults(func=cmd_floor)
+
+    for cmd in (st, ls, sh, pa, re_, rd, cl, br, fl):
         common(cmd)
     _add_proposals_parser(rs, common)
 

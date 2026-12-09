@@ -1511,3 +1511,29 @@ frozen as its own new dataset version by default, so it is ready for
 Old versions stay valid. `firm data fetch` replaces
 `scripts/download_data.py` for first downloads (the script stays, sharing
 the same code). Gaps inside a series are reported, not yet backfilled.
+
+## 2026-12-09 — `firm research floor`: stop when idle, back off on failures, real data only
+
+The last piece of the research loop (milestone 3, M4 part 3), built while
+the owner was away (owner: "proceed without me, keep the project going").
+
+- **Stops when no dossier is left to run** by default; `--wait` keeps
+  polling for new ones. A finished floor is visible (the process ends)
+  rather than idling for days, and the first runs are watched ones.
+- **Owner direction applies at the next tick**: the floor re-reads the
+  dossier store before every tick, so pause, close and redirect from the
+  CLI or the dashboard need no signal to the running process.
+- **One floor at a time**: a lock in the state root. Two floors would step
+  the same dossiers (and Certo allows one server per workspace anyway).
+- **Failures back off, then stop**: a raising tick (model server or Certo
+  down) is logged and retried after a growing pause; three in a row end the
+  run with exit code 1. The dossier keeps its state and isn't charged a
+  failure note: an outage is not the researcher's result.
+- **Real data only**: the researcher sees only datasets built entirely from
+  `api` captures. The deployment gate already refuses a verdict on synthetic
+  or legacy data, so researching on it would only spend trials (which count
+  for the whole firm) on a strategy that can never trade. `--synthetic-ok`
+  keeps scratch demos possible.
+- **Runs in the owner's terminal**, like paper runs: it takes hours on a
+  local model, so `/firm-floor` hands over the command rather than running
+  it inside a Claude Code session.
