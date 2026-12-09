@@ -1497,3 +1497,17 @@ slash commands".
   commands as the owner, so the deployment gate, the config loader and the
   ledger enforce the rules whatever a prompt says.
 
+## 2026-11-20 — `firm data update`: tail-only, two-bar overlap, one dataset per series
+
+Owner asked for a command that downloads and updates the series already in
+the store. `firm data update` reads each series' last closed bar from its
+own captures (no separate state to drift) and asks only for what follows,
+re-reading the last two closed bars so a venue that changed one shows up
+as a revision when the dataset is built. No request when the next bar
+hasn't closed. Only all-`api` series are updated: synthetic captures are
+test data and legacy imports have no source to ask. Each updated series is
+frozen as its own new dataset version by default, so it is ready for
+`firm verify`; multi-series datasets are still `firm data build-dataset`.
+Old versions stay valid. `firm data fetch` replaces
+`scripts/download_data.py` for first downloads (the script stays, sharing
+the same code). Gaps inside a series are reported, not yet backfilled.

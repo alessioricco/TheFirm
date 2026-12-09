@@ -14,7 +14,9 @@ their skills through Certo.)
 | `/add-venue-adapter VENUE` | Adds a broker or exchange behind the adapter interface; must pass the conformance suite. |
 | `/certo-task WHAT` | Writes a Certo task file (`docs/tasks/`) with script-checkable acceptance criteria; no private data. |
 | `/add-strategy NAME HYPOTHESIS` | Writes a strategy from the template, verifies it on synthetic then real data, reports the verdict as is; warns that every run is a trial. |
-| `/update-data VENUE INSTRUMENT SYMBOL TF` | Downloads or refreshes a series into the data store, builds a dataset version, reports gaps and revisions. |
+| `/firm-data [FILTER]` | What the data store holds: every series, its last closed bar and age, and what an update would fetch. Read-only. |
+| `/firm-data-update [PROVIDER] [SYMBOL] [TF]` | Brings the downloaded series up to date (only new bars), builds their dataset versions, reports gaps and revisions. |
+| `/firm-data-fetch PROVIDER SYMBOL INSTRUMENT [TF] [SINCE]` | Downloads a new series (dry run first; asks for the listing date rather than guessing) and builds its dataset version. |
 | `/pre-push [TARGET]` | Checks everything about to be pushed to the public repo (guard, tests, lint, types, outgoing diff, commit emails). Never pushes. |
 | `/firm-status` | The console's summary: what needs the owner, paper runs and P&L, the floor, bus and feeds. Read-only. See docs/CLAUDE_CODE.md. |
 | `/firm-paper VERDICT [HOURS] [here]` | Preflight a verified strategy (verdict, file by hash, bus) and launch its paper run: commands for the owner's terminal, or a background run with `here`. |
