@@ -622,11 +622,21 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   `scripts/certo-mcp`, on the research role's model. `model_gateway(
   config_root, ledger)`: the egress gate with Ollama at `OLLAMA_HOST` (or
   the launcher's `CERTO_LLM_BASE_URL`). `ResearchSession` (async context
-  manager): the manager wired with all of it plus `find_datasets`; its
+  manager): the manager wired with all of it plus `real_datasets` (only
+  versions built entirely from `api` captures; `real_data_only=False` for
+  scratch demos falls back to `find_datasets`); its
   `code(dossier_id, task)` prepares the project, runs one Certo task and
   returns `CodeResult(verdict, passed, strategy.py bytes, note)`. `control/research_cli.py`: the
-  `firm research` commands; each change is an OWNER_COMMAND event. None of
-  them runs a researcher yet (M4). Gotcha: never name a method `submit`
+  `firm research` commands; each change is an OWNER_COMMAND event. Only
+  `floor` runs researchers: `control/floor.py` `FloorRun(manager,
+  researcher, log)` calls `manager.atick` until `running()` is empty (or
+  polls with `wait`), re-reading the dossier store each tick so owner
+  pause/close/redirect apply at the next one; a raising tick is logged and
+  retried after `poll_seconds × n` (max 600 s), and `max_errors` in a row
+  return 1; changes of stage, trials, code, verdict and the last note are
+  logged by diffing snapshots. `floor_lock(state)` (flock on
+  `<state>/research-floor.lock`) allows one floor; SIGTERM becomes an
+  interrupt (exit 130). Gotcha: never name a method `submit`
   outside order submission: rule 1's invariant test treats every `.submit(`
   call in `src/` as an order (dossiers use `record_submission`).
 

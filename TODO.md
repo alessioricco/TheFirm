@@ -424,15 +424,22 @@ researcher agent, M5 methods library, M6 promotion gate).
         `/firm-status`, `/firm-paper`, `/firm-dashboard`, `/firm-floor`.
   - [x] Proposals in the dashboard (owner, 2026-11-20): read, approve, reject
         from the Research view (`/api/proposals`).
-  - [ ] `/firm-floor` runs researchers once `firm research floor` exists.
-  - [ ] M4 part 3: `firm research floor` (runs the session's ticks
-        unattended, logs to a file, stops on owner pause/close) and the first
-        live run on real data, on a senior-quant proposal the owner approves;
-        wire the gateway (OLLAMA_HOST, ledger spend) and the verification
-        desk (`control.research.verification_desk`). First: check
-        that the promotion gate refuses a verdict on synthetic data (the
-        verdict report doesn't label it; `capture_methods` can), and add it
-        if not.
+  - [x] `/firm-floor` hands the owner the `firm research floor` command (2026-12-09).
+  - [x] M4 part 3 (2026-12-09): `firm research floor` (`control.floor`):
+        ticks until idle (`--wait` to keep polling), owner pause/close at the
+        next tick, one floor per state root, back-off then exit 1 on repeated
+        failures, log in `<state>/logs/research-floor.log`; researchers see
+        only all-`api` datasets (`real_datasets`). Gateway and verification
+        desk were already wired in `ResearchSession`. Synthetic verdicts:
+        the deployment gate already refuses them (`execution.deploy`,
+        tested); the promotion gate must go through it.
+  - [ ] **Owner: approve one senior-quant proposal** (three imported
+        2026-12-09: `firm research proposals list --status proposed`), then
+        run the first real floor: `caffeinate -is uv run firm research floor`.
+  - [ ] Researcher params are numbers only (`_clean_params`): a brief with a
+        list parameter (e.g. `lookbacks: [20,60,150]`) must be coded as
+        numbers (`lb_scale`, or one parameter per lookback). Tell Certo in
+        the contract, or allow lists.
   - [ ] Researcher: use every instrument/timeframe of the brief (now the
         first of each); let the model choose among datasets.
   - [ ] Certo's sandbox on Linux (the DGX): bubblewrap can't open one port

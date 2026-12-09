@@ -4,6 +4,8 @@ It acts only through `ResearchTools`, one step per manager tick, and keeps
 no state of its own: everything it knows is in the dossier (hypothesis,
 code, trials, notes), so a restart picks up where it stopped.
 
+0. **Data first**: if no dataset holds the brief's bars, it gives up before
+   any model call or Certo task.
 1. **Hypothesis** (model, through the egress gate, private): from the brief,
    the market and the floor brief, a hypothesis and why the edge should
    exist, written before any backtest.
@@ -128,6 +130,7 @@ class ModelResearcher:
     async def step(self, tools: ResearchTools) -> None:
         d = tools.dossier
         if d.hypothesis is None:
+            self._where(tools)  # no data for the brief: give up before any model work
             return self._hypothesis(tools)
         if not d.code:
             return await self._code(tools)

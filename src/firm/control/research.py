@@ -289,7 +289,8 @@ def model_gateway(config_root: Path, ledger: Ledger, *, repo: Path | None = None
 class ResearchSession:
     """The research floor, wired for real researchers (M4): the manager with
     backtests and verification, the model gateway (private work, local models),
-    the firm's one Certo server (sandboxed) and the data store's datasets.
+    the firm's one Certo server (sandboxed) and the data store's datasets
+    (real downloads only, unless `real_data_only` is off for a scratch demo).
 
         async with ResearchSession(config_root=..., data_root=..., state_root=...) as s:
             await s.manager.atick(ModelResearcher())
@@ -303,18 +304,21 @@ class ResearchSession:
         state_root: Path,
         certo_minutes: int = 20,
         now: Callable[[], datetime] | None = None,
+        real_data_only: bool = True,
     ) -> None:
         from datetime import UTC
         from datetime import datetime as dt
 
         self.config_root, self.data_root, self.state_root = config_root, data_root, state_root
         self.certo_minutes = certo_minutes
+        self.real_data_only = real_data_only
         self.now = now or (lambda: dt.now(UTC))
         self.manager: Any = None
         self.ledger: Ledger | None = None
         self._certo: Any = None
 
     async def __aenter__(self) -> ResearchSession:
+        from firm.control.floor import real_datasets
         from firm.core.config import load_research_config
         from firm.core.domain import DataTag
         from firm.data.dataset import find_datasets
@@ -355,7 +359,9 @@ class ResearchSession:
             floor_briefs=FloorBriefs(self.data_root),
             think=think,
             coder=self.code,
-            datasets=lambda instrument, tf: find_datasets(self.data_root, instrument, tf),
+            datasets=lambda instrument, tf: (
+                real_datasets if self.real_data_only else find_datasets
+            )(self.data_root, instrument, tf),
         )
         return self
 
