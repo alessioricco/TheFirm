@@ -275,6 +275,13 @@ One PR per phase, test-first:
       and the watchdog on the Mac/DGX polls it over the private network
       (Tailscale), alerting through the same Telegram bot.
 - [x] (2026-11-19) Alert on a lost risk heartbeat (and when it's back).
+- [ ] **Owner: restart H** (found 2026-12-09: the run stopped 2026-11-20
+      before its exit check; restart command re-checked on a scratch copy
+      of state). `docs/COMMANDS.md` walkthrough steps 5-6 (`firm bus up`,
+      then `firm paper run`), verdict in `private/TODO.md`; needs `.env`
+      for Telegram, so it runs in the owner's terminal.
+- [ ] Dependabot PR #56 (setup-uv 10.4.2, released 2026-12-03): merge
+      after the ~2-week supply-chain cooldown (from about 2026-12-17).
 - [ ] **H. The unattended run** (7+ closed bars) on the Linux box (24/7); strategy to choose then
       (a 1h-verified strategy trades often enough to exercise the plumbing).
       Starts only after G, N and F (owner order, 2026-11-17).
