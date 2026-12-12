@@ -287,8 +287,11 @@ def add_research_parser(sub: argparse._SubParsersAction) -> None:  # type: ignor
     fl.add_argument(
         "--backtests",
         type=int,
-        default=6,
-        help="research backtests per dossier before it submits (within its trial budget)",
+        default=2,
+        help=(
+            "research backtests per dossier before it submits (default 2: the strategy's "
+            "defaults, then one variant; each is a trial for the whole firm)"
+        ),
     )
     fl.add_argument(
         "--synthetic-ok",

@@ -440,13 +440,16 @@ researcher agent, M5 methods library, M6 promotion gate).
         desk were already wired in `ResearchSession`. Synthetic verdicts:
         the deployment gate already refuses them (`execution.deploy`,
         tested); the promotion gate must go through it.
-  - [ ] **Owner: approve one senior-quant proposal** (three imported
-        2026-12-09: `firm research proposals list --status proposed`), then
-        run the first real floor: `caffeinate -is uv run firm research floor`.
-  - [ ] Researcher params are numbers only (`_clean_params`): a brief with a
-        list parameter (e.g. `lookbacks: [20,60,150]`) must be coded as
-        numbers (`lb_scale`, or one parameter per lookback). Tell Certo in
-        the contract, or allow lists.
+  - [x] Owner approved the first senior-quant proposal and the first real
+        floor ran (2026-12-12): FAIL at the trial-count check only (results
+        in private/TODO.md).
+  - [x] (2026-12-12) Researcher: the brief's defaults first, 2 backtests by
+        default, defaults submitted unless a variant is clearly better
+        (DECISIONS). Certo gets the brief; list parameters become one number
+        each.
+  - [ ] Verifier (discuss with the owner first): an "effective" number of
+        trials for near-identical variants (clustering, as Bailey and López
+        de Prado suggest), justified on many trials before any change.
   - [ ] Researcher: use every instrument/timeframe of the brief (now the
         first of each); let the model choose among datasets.
   - [x] Certo's sandbox on Linux (2026-12-12): no network, two relays to the

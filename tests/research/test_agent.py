@@ -16,7 +16,13 @@ import pytest
 
 from firm.core.config import load_research_config
 from firm.core.events import CollectingSink
-from firm.research.agent import ModelResearcher, _json_object, class_name, trials
+from firm.research.agent import (
+    ModelResearcher,
+    _json_object,
+    class_name,
+    default_params,
+    trials,
+)
 from firm.research.dossier import DossierStore, Stage
 from firm.research.manager import CodeResult, ResearchManager
 from verify_helpers import EXAMPLES, REPO
@@ -108,7 +114,8 @@ def test_from_idea_to_one_submission(tmp_path) -> None:
     assert d.hypothesis == "trends persist" and d.rationale == "momentum"
     assert "trends persist" in certo.tasks[0] and "[0, 1]" in certo.tasks[0]
     assert len(d.code) == 1 and len(d.trial_ids) == 3 == desk.trials
-    # the best of the three (fast=20) is submitted, once; the verifier decided
+    # defaults first (fast=10: 1.0), then fast=5 (0.5) and fast=20 (2.0): the
+    # variant is clearly better (by more than the margin), so it is submitted, once
     assert desk.submitted == [
         (
             "MovingAverageCrossover",
@@ -123,8 +130,61 @@ def test_from_idea_to_one_submission(tmp_path) -> None:
         )
     ]
     assert d.stage is Stage.PASSED
-    # the model saw the results so far before proposing the next parameters
-    assert '"sharpe": 0.5' in model.prompts[2]
+    # the defaults needed no model call; the model saw their result before proposing
+    assert len(model.prompts) == 3
+    assert '"sharpe": 1.0' in model.prompts[1]
+
+
+def test_the_first_backtest_is_the_strategys_own_defaults(tmp_path) -> None:
+    model = FakeModel([HYPOTHESIS])
+    certo = FakeCerto([CodeResult("verified", True, CODE)])
+    manager, _store, desk, _did = floor(tmp_path, model, certo)
+    run(manager, ModelResearcher(backtests=1))
+    assert desk.trials == 1 and len(model.prompts) == 1  # the hypothesis only
+    assert desk.submitted[0][1] == {"fast": 10, "slow": 40}
+
+
+def test_two_backtests_by_default(tmp_path) -> None:
+    model = FakeModel([HYPOTHESIS, *PARAMS])
+    certo = FakeCerto([CodeResult("verified", True, CODE)])
+    manager, _store, desk, _did = floor(tmp_path, model, certo)
+    run(manager, ModelResearcher())
+    assert desk.trials == 2
+
+
+def test_the_defaults_win_unless_a_variant_is_clearly_better(tmp_path) -> None:
+    near = '{"params": {"fast": 12, "slow": 40}}'  # 1.2 vs the defaults' 1.0
+    model = FakeModel([HYPOTHESIS, near])
+    certo = FakeCerto([CodeResult("verified", True, CODE)])
+    manager, _store, desk, _did = floor(tmp_path, model, certo)
+    run(manager, ModelResearcher(backtests=2, margin=0.25))
+    assert desk.trials == 2 and desk.submitted[0][1] == {"fast": 10, "slow": 40}
+
+
+def test_without_readable_defaults_the_model_proposes_the_first_set(tmp_path) -> None:
+    code = CODE.replace(b"default_params", b"starting_params")
+    model = FakeModel([HYPOTHESIS, PARAMS[0]])
+    certo = FakeCerto([CodeResult("verified", True, code)])
+    manager, _store, desk, _did = floor(tmp_path, model, certo)
+    run(manager, ModelResearcher(backtests=1))
+    assert desk.trials == 1 and desk.submitted[0][1] == {"fast": 5, "slow": 40}
+
+
+def test_certo_gets_the_brief_and_its_defaults(tmp_path) -> None:
+    certo = FakeCerto([CodeResult("verified", True, CODE)])
+    manager, _store, _desk, _did = floor(tmp_path, FakeModel([HYPOTHESIS]), certo)
+    run(manager, ModelResearcher(backtests=1))
+    assert "Brief: trend on BTC" in certo.tasks[0]
+    assert "defaults" in certo.tasks[0]
+
+
+def test_default_params_are_read_without_running_the_code() -> None:
+    assert default_params(CODE) == {"fast": 10, "slow": 40}
+    assert default_params(b"class A:\n    default_params = {'a': 1.5}\n") == {"a": 1.5}
+    # anything that isn't a plain literal is not evaluated
+    assert default_params(b"class A:\n    default_params = make()\n") is None
+    assert default_params(b"class A:\n    default_params = {'a': [1, 2]}\n") is None
+    assert default_params(b"not python (") is None
 
 
 def test_unreadable_answers_are_noted_then_it_gives_up(tmp_path) -> None:
@@ -152,7 +212,7 @@ def test_failed_code_is_retried_then_it_gives_up(tmp_path) -> None:
 
 
 def test_repeated_or_bad_params_end_the_search_with_a_submission(tmp_path) -> None:
-    same = '{"params": {"fast": 5, "slow": 40}}'
+    same = '{"params": {"fast": 10, "slow": 40}}'  # the defaults again
     model = FakeModel([HYPOTHESIS, same, same, '{"params": {"fast": true}}', "{}"])
     certo = FakeCerto([CodeResult("verified", True, CODE)])
     manager, _store, desk, _did = floor(tmp_path, model, certo)
@@ -193,4 +253,5 @@ def test_the_trial_budget_caps_the_search(tmp_path) -> None:
     manager, store, desk, did = floor(tmp_path, model, certo, trials=2)
     run(manager, ModelResearcher(backtests=6))
     assert desk.trials == 2 and len(store.get(did).trial_ids) == 2
-    assert desk.submitted[0][1] == {"fast": 20, "slow": 40}  # best of the two
+    # defaults (1.0), then fast=5 (0.5): the defaults are submitted
+    assert desk.submitted[0][1] == {"fast": 10, "slow": 40}

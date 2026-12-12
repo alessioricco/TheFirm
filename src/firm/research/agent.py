@@ -13,11 +13,16 @@ code, trials, notes), so a restart picks up where it stopped.
    firm's contract, with its own tests; Certo's verdict is about the code.
    The bytes go to the private store. A failed attempt is noted; after
    `code_attempts` the researcher gives up.
-3. **Research backtests** (counted trials, research view only): the model
-   proposes parameters, seeing the code and the results so far; each run is a
-   trial in the global count. `backtests` runs at most, within the budget.
-4. **One submission**: the best parameters by Sharpe on the research view.
-   The verifier decides; the researcher never judges its own result.
+3. **Research backtests** (counted trials, research view only), few on
+   purpose: every one raises the bar for every strategy the firm verifies.
+   The first runs the strategy's own `default_params` (read from the source,
+   never run; Certo is told to take them from the brief); the model proposes
+   any further set, seeing the code and the results so far. `backtests` runs
+   at most (default 2), within the budget.
+4. **One submission**: the defaults, unless a variant's research-view Sharpe
+   beats theirs by more than `margin`; then the best variant. (Without
+   readable defaults: the best by Sharpe.) The verifier decides; the
+   researcher never judges its own result.
 
 Model answers are data: the researcher reads them as JSON and checks every
 field; anything else is noted and retried, never run. The strategy code is
@@ -26,6 +31,7 @@ never imported here: it runs only in the verifier's sandbox.
 
 from __future__ import annotations
 
+import ast
 import json
 import re
 from collections.abc import Mapping
@@ -90,6 +96,33 @@ def class_name(code: bytes) -> str:
     return names[0].decode()
 
 
+def default_params(code: bytes) -> dict[str, int | float] | None:
+    """The strategy class's `default_params`, read from the source as a plain
+    literal (`ast.literal_eval`: nothing is run), or None."""
+    try:
+        tree = ast.parse(code)
+    except (SyntaxError, ValueError):
+        return None
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ClassDef):
+            continue
+        for stmt in node.body:
+            target = (
+                stmt.targets[0]
+                if isinstance(stmt, ast.Assign) and len(stmt.targets) == 1
+                else stmt.target
+                if isinstance(stmt, ast.AnnAssign) and stmt.value is not None
+                else None
+            )
+            if isinstance(target, ast.Name) and target.id == "default_params":
+                try:
+                    value = ast.literal_eval(stmt.value)  # type: ignore[union-attr,arg-type]
+                except (ValueError, TypeError, SyntaxError, MemoryError, RecursionError):
+                    return None
+                return _clean_params(value)
+    return None
+
+
 def trials(tools: ResearchTools) -> list[dict[str, Any]]:
     """The backtests this researcher recorded in its notes, oldest first."""
     out = []
@@ -119,12 +152,14 @@ class ModelResearcher:
     def __init__(
         self,
         *,
-        backtests: int = 6,
+        backtests: int = 2,
         code_attempts: int = 2,
         hypothesis_attempts: int = 2,
         param_attempts: int = 2,
+        margin: float = 0.25,
     ) -> None:
         self.backtests, self.code_attempts = backtests, code_attempts
+        self.margin = margin
         self.hypothesis_attempts, self.param_attempts = hypothesis_attempts, param_attempts
 
     async def step(self, tools: ResearchTools) -> None:
@@ -171,7 +206,9 @@ class ModelResearcher:
         task = (
             f"{CONTRACT}\nThe strategy tests this hypothesis: {d.hypothesis}\n"
             f"Why: {d.rationale}\nIt trades {', '.join(d.instruments)} on "
-            f"{', '.join(d.timeframes)} bars."
+            f"{', '.join(d.timeframes)} bars.\nBrief: {d.brief}\n"
+            "Use the brief's rules, and its parameter defaults as `default_params` "
+            "(numbers only: a list of values becomes one parameter each)."
         )
         result = await tools.write_code(task)
         why = None
@@ -203,6 +240,9 @@ class ModelResearcher:
         ref = d.code[-1]
         code = tools.read_code(ref.file)
         params = None
+        defaults = default_params(code)
+        if not done and defaults is not None:  # the strategy's own defaults first
+            return self._run(tools, ref.file, code, defaults)
         for _ in range(self.param_attempts):
             prompt = (
                 f"Hypothesis: {d.hypothesis}\nStrategy code:\n```python\n"
@@ -222,9 +262,13 @@ class ModelResearcher:
             if done:  # nothing new to try: submit the best so far
                 return self._submit(tools, done)
             raise GiveUp("the model proposed no usable parameters")
+        self._run(tools, ref.file, code, params)
+
+    def _run(self, tools: ResearchTools, file: str, code: bytes, params: dict[str, Any]) -> None:
+        """One counted research backtest; its result goes in the notes."""
         where = self._where(tools)
         try:
-            r = tools.backtest(ref.file, class_name(code), params, **where)
+            r = tools.backtest(file, class_name(code), params, **where)
         except BudgetSpent:
             raise
         except Exception as exc:  # the strategy failed on real bars: a trial, noted
@@ -248,7 +292,14 @@ class ModelResearcher:
         scored = [t for t in done if t.get("metrics") and "sharpe" in t["metrics"]]
         if not scored:
             raise GiveUp("no backtest produced metrics: nothing to submit")
-        best = max(scored, key=lambda t: t["metrics"]["sharpe"])
         ref = tools.dossier.code[-1]
         code = tools.read_code(ref.file)
+        best = max(scored, key=lambda t: t["metrics"]["sharpe"])
+        defaults = default_params(code)
+        base = next((t for t in scored if t["params"] == defaults), None)
+        if (
+            base is not None
+            and best["metrics"]["sharpe"] <= base["metrics"]["sharpe"] + self.margin
+        ):
+            best = base  # a variant must be clearly better to replace the defaults
         tools.submit_candidate(ref.file, class_name(code), best["params"], **self._where(tools))
