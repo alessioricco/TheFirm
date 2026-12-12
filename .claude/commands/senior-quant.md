@@ -11,12 +11,14 @@ Ask the senior quant for brief proposals. Focus from the owner: $ARGUMENTS
    `FIRM_DOTENV=0 uv run firm research proposals context --outcomes`
    (use `.venv/bin/python -m firm.control.cli ...` if uv's cache is blocked).
    Then, if quantlab's MCP tools are available (docs/QUANTLAB.md), read
-   `hypothesis_list` (read-only, free) and add a section to the pack:
-   "Earlier research in quantlab (don't repeat; build on it)", one line per
-   hypothesis: ID, family, title, verdict in its exact words. Read
-   `hypothesis_get` for evaluated ones and add the estimate and its interval.
-   Nothing else from quantlab; spend no quantlab trial here. If the tools
-   aren't available, say so and go on without the section.
+   `hypothesis_list` (read-only, free) and keep **only the firm's own
+   families** (names starting `thefirm-`): quantlab serves other apps too,
+   and their results are never used. If there are any, add a section to the
+   pack: "The firm's earlier research in quantlab (don't repeat; build on
+   it)", one line per hypothesis: ID, family, title, verdict in its exact
+   words; for evaluated ones, the estimate and its interval from
+   `hypothesis_get`. Spend no quantlab trial here. If the tools aren't
+   available, say so and go on without the section.
 2. Launch the `senior-quant` subagent. Its prompt is the focus plus the
    context pack, verbatim, and today's date. Nothing else from this session:
    never paste private/TODO.md, dossiers, metrics, parameters, code or

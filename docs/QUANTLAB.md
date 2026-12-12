@@ -22,8 +22,8 @@ guide. Its design is in quantlab's `docs/08-mcp.md`.
 
 ## What it is like
 
-- **Its own record.** quantlab keeps its own ledger and counts trials per
-  family. Those trials are **not** in the firm's global trial count yet:
+- **A shared record.** quantlab serves several client apps and keeps one
+  ledger for all of them, counting trials per family. Those trials are **not** in the firm's global trial count yet:
   a strategy the firm verifies is deflated only for the firm's trials.
 - **A claim is frozen before it is tested.** A hypothesis is drafted,
   checked for power, then registered (frozen) only with a human's yes, then
@@ -37,12 +37,17 @@ guide. Its design is in quantlab's `docs/08-mcp.md`.
 
 ## Rules for using it from the firm
 
-1. **Read freely.** Tools marked `read` (status, data cards, hypothesis
-   lists, reports, overfitting simulations, the knowledge library) are free
-   and write nothing.
+1. **Only the firm's own results.** quantlab is one server shared by
+   several client apps, on one record. The firm uses only results it
+   produced itself: hypotheses, runs and verdicts in families starting with
+   `thefirm-`. Other clients' hypotheses and verdicts are never quoted,
+   summarised or used as evidence, even though list tools return them;
+   filter by the family prefix first. Shared reference material (data
+   cards, model lists, the knowledge library) is fine to read.
 2. **Name the client and the family.** The client name goes into quantlab's
    ledger with every run: Claude Code uses `thefirm-claude-code`. Families
    the firm creates start with `thefirm-` (for example `thefirm-btc-trend`).
+   Reading is free and writes nothing.
 3. **Spending a trial or registering a claim is the owner's call.** A
    `spend-trial` tool, `hypothesis_register` (`confirm: true`) and
    `holdout_request` are used only when the owner has said yes to that

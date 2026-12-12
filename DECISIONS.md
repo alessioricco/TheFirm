@@ -1554,8 +1554,10 @@ use"). Rules in docs/QUANTLAB.md.
   only on the owner's yes, that is acceptable. Before any firm agent spends
   quantlab trials (senior quant or researchers), they must be mirrored into
   the firm's global count (firm rule 5): TODO.md.
-- **The firm names itself**: client `thefirm-claude-code`, families
-  `thefirm-*`, so the owner can tell the firm's runs from others in
-  quantlab's ledger.
+- **Only the firm's own results** (owner, 2026-12-12): quantlab is one MCP
+  server shared by several client apps. The firm names itself (client
+  `thefirm-claude-code`, families `thefirm-*`) and uses only results from
+  those families; other clients' hypotheses and verdicts are never evidence
+  for the firm, even though list tools return them.
 - **Evidence, not a gate**: a quantlab verdict can shape a brief; only the
   firm's verifier decides whether a strategy reaches paper trading.

@@ -520,8 +520,9 @@ researcher agent, M5 methods library, M6 promotion gate).
 
 - [x] Claude Code connected (user scope, SSH stdio on the DGX) and the
       `quantlab-research` skill installed; rules in docs/QUANTLAB.md.
-- [x] Senior quant: `/senior-quant` adds quantlab's past hypotheses and
-      verdicts (read-only) to its context pack (2026-12-12).
+- [x] Senior quant: `/senior-quant` adds the firm's own quantlab hypotheses
+      and verdicts (`thefirm-*` families only; read-only) to its context
+      pack (2026-12-12).
 - [ ] Before any firm agent spends quantlab trials: mirror them into the
       firm's global trial count (a ledger event per quantlab trial, with its
       family and ID), and decide how a frozen quantlab claim maps to the
