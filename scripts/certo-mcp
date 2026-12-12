@@ -20,11 +20,14 @@ if [ -f "$settings" ]; then
     . "$settings"
 fi
 
-: "${CERTO_LLM_MODEL:=ollama/qwen3.8:27b}"     # config/models.yaml, role research
+: "${CERTO_LLM_MODEL:=ollama/qwen4:35b-a3b-q4_K_M}"  # config/models.yaml, role research
 : "${CERTO_LLM_BASE_URL:?set CERTO_LLM_BASE_URL (Ollama on the DGX, http://<dgx-host>:11434) in $settings}"
 : "${CERTO_LLM_TIMEOUT_SECONDS:=1200}"          # one model call
 : "${CERTO_MAX_TASK_SECONDS:=3600}"             # one task
 : "${CERTO_BIN:=certo}"                         # Certo 0.2.4 or later
+# Inside the Linux sandbox Certo has no network: it reaches the model through
+# a relay on its own loopback (firm.sandbox.certo sets this).
+if [ -n "${FIRM_CERTO_MODEL_URL:-}" ]; then CERTO_LLM_BASE_URL=$FIRM_CERTO_MODEL_URL; fi
 : "${FIRM_CERTO_WORKSPACE:=${FIRM_DATA_ROOT:-$repo/data}/research/certo}"
 
 export CERTO_LLM_MODEL CERTO_LLM_BASE_URL CERTO_LLM_TIMEOUT_SECONDS CERTO_MAX_TASK_SECONDS

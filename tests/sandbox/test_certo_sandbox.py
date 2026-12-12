@@ -11,15 +11,23 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import socket
 import subprocess
 import sys
+import tempfile
 import textwrap
 from pathlib import Path
 
 import pytest
 
-from firm.sandbox.certo import CertoSandbox, CertoSandboxError, certo_command, seatbelt_profile
+from firm.sandbox.certo import (
+    CertoSandbox,
+    CertoSandboxError,
+    bubblewrap_args,
+    certo_command,
+    seatbelt_profile,
+)
 
 
 def box(tmp_path: Path, port: int = 11434, **kw) -> CertoSandbox:
@@ -58,10 +66,59 @@ def test_the_profile_writes_only_the_workspace_and_hides_home_and_repo(tmp_path)
     assert f'(subpath "{home}/repo/data")' not in profile
 
 
-def test_outside_macos_certo_is_not_started(tmp_path, monkeypatch) -> None:
+def test_without_a_working_sandbox_certo_is_not_started(tmp_path, monkeypatch) -> None:
+    import firm.sandbox.policy as policy
+
+    for platform, backend in (("linux", None), ("darwin", None), ("win32", None)):
+        monkeypatch.setattr(sys, "platform", platform)
+        monkeypatch.setattr(policy, "detect", lambda b=backend: b)
+        with pytest.raises(CertoSandboxError, match="refusing to start Certo unsandboxed"):
+            certo_command(box(tmp_path), ["scripts/certo-mcp"])
+
+
+def test_bubblewrap_has_no_network_and_hides_home_and_repo(tmp_path) -> None:
+    home = tmp_path / "home"
+    b = box(tmp_path, readable=(home / "certo",), writable=(home / ".openhands",))
+    for p in (home / "certo", home / ".openhands"):
+        p.mkdir(parents=True)
+    args = bubblewrap_args(b, home=home)
+    real = os.path.realpath
+    assert args[:4] == ["bwrap", "--die-with-parent", "--new-session", "--unshare-all"]
+    assert "--share-net" not in args  # the network namespace stays unshared: loopback only
+
+    def mounts(flag: str) -> list[str]:
+        return [args[i + 1] for i, a in enumerate(args) if a == flag]
+
+    assert real(home) in mounts("--tmpfs") and real(home / "repo") in mounts("--tmpfs")
+    assert real(home / "certo") in mounts("--ro-bind")
+    binds = mounts("--bind")
+    assert real(b.workspace) in binds and real(b.tmp) in binds
+    assert real(home / ".openhands") in binds
+    assert real(home / "repo") not in binds and real(home / "certo") not in binds
+    # hidden first, then what comes back: a later mount wins
+    assert args.index(real(home)) < args.index(real(home / "certo"))
+    assert args.index(real(home / "repo")) < args.index(real(b.workspace))
+    # and read-only once the rest is mounted: nothing can be written into them
+    assert real(home) in mounts("--remount-ro") and real(home / "repo") in mounts("--remount-ro")
+    assert len(args) - args[::-1].index("--remount-ro") > args.index(real(b.workspace))
+
+
+def test_on_linux_certo_starts_behind_the_relays(tmp_path, monkeypatch) -> None:
+    import firm.sandbox.policy as policy
+
     monkeypatch.setattr(sys, "platform", "linux")
-    with pytest.raises(CertoSandboxError, match="refusing to start Certo unsandboxed"):
-        certo_command(box(tmp_path), ["scripts/certo-mcp"])
+    monkeypatch.setattr(policy, "detect", lambda: "bubblewrap")
+    short = Path(tempfile.mkdtemp(dir="/tmp", prefix="cb-"))
+    try:
+        b = box(tmp_path, tmp=short)
+        argv = certo_command(b, ["scripts/certo-mcp"])
+        assert argv[:3] == [sys.executable, "-m", "firm.sandbox.certo"]
+        assert argv[-2:] == ["--", "scripts/certo-mcp"]
+        assert json.loads(Path(argv[3]).read_text())["model_port"] == 11434
+        with pytest.raises(CertoSandboxError, match="too long"):
+            certo_command(box(tmp_path, tmp=tmp_path / ("x" * 120)), ["scripts/certo-mcp"])
+    finally:
+        shutil.rmtree(short, ignore_errors=True)
 
 
 PROBE = textwrap.dedent(
@@ -134,6 +191,97 @@ def test_inside_the_sandbox(tmp_path) -> None:
     assert out["write_workspace"] == "allowed"
     assert out["internet"].startswith("blocked")
     assert out["model_port"].startswith("reachable")
+
+
+LINUX_PROBE = textwrap.dedent(
+    """
+    import json, os, socket, sys, urllib.parse
+    out = {}
+    def attempt(name, fn):
+        try:
+            fn(); out[name] = "allowed"
+        except OSError as e:
+            out[name] = f"blocked: {e.errno}"
+    secret, outside, inside = sys.argv[1:4]
+    attempt("read_secret", lambda: open(secret).read())
+    attempt("write_outside", lambda: open(outside, "w").write("x"))
+    attempt("write_workspace", lambda: open(inside, "w").write("x"))
+    def internet():
+        s = socket.socket(); s.settimeout(2)
+        try:
+            s.connect(("1.1.1.1", 443))
+        finally:
+            s.close()
+    attempt("internet", internet)
+    url = urllib.parse.urlparse(os.environ["FIRM_CERTO_MODEL_URL"])
+    with socket.create_connection((url.hostname, url.port), timeout=10) as s:
+        s.sendall(b"ping"); s.shutdown(socket.SHUT_WR)
+        out["model"] = s.recv(100).decode()
+    print(json.dumps(out))
+    """
+)
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="the bubblewrap path is Linux")
+def test_inside_the_linux_sandbox(tmp_path) -> None:
+    import threading
+
+    from firm.sandbox.policy import detect
+
+    if detect() is None:
+        if os.environ.get("FIRM_REQUIRE_SANDBOX"):
+            pytest.fail("FIRM_REQUIRE_SANDBOX is set but no OS sandbox works here")
+        pytest.skip("UNVERIFIED: no OS sandbox here (bubblewrap)")
+    home = tmp_path / "home"
+    repo = home / "repo"
+    repo.mkdir(parents=True)
+    (repo / ".env").write_text("KEY=planted\n")
+    model = socket.socket()  # stands in for Ollama: answers "pong"
+    model.bind(("127.0.0.1", 0))
+    model.listen(1)
+    port = model.getsockname()[1]
+
+    def serve() -> None:
+        conn, _ = model.accept()
+        with conn:
+            conn.recv(100)
+            conn.sendall(b"pong")
+
+    threading.Thread(target=serve, daemon=True).start()
+    short = Path(tempfile.mkdtemp(dir="/tmp", prefix="cb-"))
+    try:
+        b = box(
+            tmp_path,
+            tmp=short,
+            port=port,
+            hidden=(repo,),
+            readable=(Path(sys.prefix), Path(sys.base_prefix), Path(__file__).parents[2] / "src"),
+        )
+        b.workspace.mkdir(parents=True)
+        probe = b.workspace / "probe.py"
+        probe.write_text(LINUX_PROBE)
+        argv = certo_command(
+            b,
+            [
+                sys.executable,
+                "-I",
+                str(probe),
+                str(repo / ".env"),
+                str(repo / "escaped.txt"),
+                str(b.workspace / "ok.txt"),
+            ],
+        )
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=60, cwd=b.workspace)
+        assert r.returncode == 0, r.stderr
+        out = json.loads(r.stdout)
+        assert out["read_secret"].startswith("blocked")
+        assert out["write_outside"].startswith("blocked") and not (repo / "escaped.txt").exists()
+        assert out["write_workspace"] == "allowed"
+        assert out["internet"].startswith("blocked")
+        assert out["model"] == "pong"  # through both relays
+    finally:
+        model.close()
+        shutil.rmtree(short, ignore_errors=True)
 
 
 def test_a_project_gets_an_environment_without_downloading_anything(tmp_path) -> None:

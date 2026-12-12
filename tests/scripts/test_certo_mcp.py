@@ -12,6 +12,8 @@ import stat
 import subprocess
 from pathlib import Path
 
+from firm.core.config import load_models_config
+
 REPO = Path(__file__).resolve().parents[2]
 LAUNCHER = REPO / "scripts" / "certo-mcp"
 
@@ -60,7 +62,8 @@ def test_it_starts_certo_mcp_on_the_firms_workspace_with_its_settings(tmp_path) 
     assert seen["args"] == ["mcp", "--root", str(workspace)]
     env = seen["env"]
     assert env["CERTO_LLM_BASE_URL"] == "http://dgx.example:11434"
-    assert env["CERTO_LLM_MODEL"] == "ollama/qwen3.8:27b"  # the research role's model
+    role = load_models_config(REPO / "config").roles["research"]
+    assert env["CERTO_LLM_MODEL"] == f"{role.provider}/{role.model}"  # the research role's model
     assert env["CERTO_PROJECTS_DIR"] == str(workspace)
     assert (env["CERTO_LLM_TIMEOUT_SECONDS"], env["CERTO_MAX_TASK_SECONDS"]) == ("1200", "3600")
     assert workspace.is_dir()

@@ -655,8 +655,24 @@ extras, reads of the home folder and the hidden roots denied except the
 readable ones, plus `literal` (names only) for each folder from the
 workspace up to home (Certo lists them). `certo_command(box, launcher)`
 writes the profile into tmp and returns the `sandbox-exec` argv (with
-`TMPDIR` set to tmp); on any OS but macOS it raises `CertoSandboxError`
-(fail closed). Gotchas found live: Certo reads `.env` in its cwd (the
+`TMPDIR` set to tmp) on macOS. On Linux with working bubblewrap
+(`policy.detect()`) it writes the box as JSON into tmp and returns
+`python -m firm.sandbox.certo <box.json> -- <launcher>`; that wrapper starts
+the outside relay (`<tmp>/model.sock` -> `model_host:model_port`, a thread),
+then runs `bubblewrap_args(box)` + the inside relay
+(`python -I -m firm.sandbox.relay --listen tcp:127.0.0.1:<port> --to
+unix:<sock> -- <launcher>`: it binds, forks the relay off stdio, and execs
+the launcher), with `FIRM_CERTO_MODEL_URL` pointing the launcher at the
+inside relay. `bubblewrap_args`: `--unshare-all` (no network but loopback),
+`/` read-only, home and the hidden roots as empty tmpfs (shortest first),
+the readable extras read-only and the writable ones, workspace and tmp
+read-write on top, the symlinks met on the way to each interpreter
+(`_links`: uv's `cpython-3.14-...` -> `cpython-3.14.7-...` sits in the
+hidden home) recreated, then the hidden roots remounted read-only. The
+socket path must stay under ~100 bytes (tmp comes from `mkdtemp` in
+`/tmp`). Anywhere else, or with no working sandbox, `CertoSandboxError`
+(fail closed). `relay.py`: `relay(listen, target)` forwards bytes between
+TCP and Unix sockets, both ways, and reads nothing. Gotchas found live: Certo reads `.env` in its cwd (the
 launcher `cd`s into the workspace); its terminal needs `/dev/ptmx` and
 `/dev/ttys*`; OpenHands keeps state in `~/.openhands`; pytest climbs to the
 nearest `pyproject.toml` unless the project has a `pytest.ini`.

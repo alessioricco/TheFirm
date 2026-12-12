@@ -1586,3 +1586,41 @@ stays as it is.
   counted. Counting an "effective" number of trials for near-identical
   variants (as the method's authors suggest) would be a verifier change:
   TODO, to justify on many trials and approve before any code.
+
+## 2026-12-12 — Certo's sandbox on Linux: no network, relays to the model
+
+**Context.** Certo moves to the DGX next (owner, 2026-12-12: Certo on the
+DGX, the research floor stays on the Mac). On macOS the firm's sandbox
+opens only the model's port; bubblewrap can't do that (it shares the
+network or unshares it whole), which is why Certo was macOS only.
+
+**Decision.** On Linux Certo gets no network at all (`--unshare-all`, its own
+loopback only) and reaches the model server through two relays of the firm's
+(`firm.sandbox.relay`, standard library only): inside, on
+`127.0.0.1:<model port>`; outside, from a Unix socket in Certo's private
+temporary folder to the model server. The launcher takes the inside address
+from `FIRM_CERTO_MODEL_URL`. Hidden folders are empty tmpfs remounted
+read-only, so a write there fails instead of vanishing.
+
+**Rejected.** Certo's own Docker execution: Certo has no setting for the
+container's network, so its agent would reach the internet. `socat` for
+the relays: a new system dependency for a few dozen lines of asyncio.
+
+## 2026-12-12 — Research model: qwen4:35b-a3b
+
+**Context.** The owner asked to try qwen4 (`qwen4:35b-a3b-q4_K_M`, a
+mixture-of-experts model) for Certo, and prefers reliability over speed.
+
+**Measured.** The same generic Certo task (two pandas indicators with tests,
+no strategy data), through the firm's sandboxed Certo, two rounds, each
+result checked against an independent implementation:
+
+| | qwen4 | qwen3.8 |
+| --- | --- | --- |
+| Verified and correct | 2 of 2 | 1 of 2 (the other: tool calls as text, no code) |
+| Time | 7.6, 6.6 min | 3.0 (gave up), 6.9 min |
+| Tokens, in | 426k, 504k | 153k, 122k |
+
+**Decision** (owner). The research role moves to qwen4. It isn't faster: it
+works in more steps and tokens, which are local and cost nothing. Two runs
+each is a small sample; the real dossiers will show more.
