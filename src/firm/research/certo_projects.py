@@ -19,6 +19,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 _NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$")
+NEEDED = ("pytest", "pandas", "numpy")  # what Certo's checks and strategies use
 PYTEST_INI = "[pytest]\n# the project is pytest's root (the firm prepared this folder)\n"
 
 
@@ -76,4 +77,15 @@ def prepare_project(
     ini = folder / "pytest.ini"
     if not ini.exists():
         ini.write_text(PYTEST_INI)
+    check = subprocess.run(
+        [str(venv / "bin" / "python"), "-c", f"import {', '.join(NEEDED)}"],
+        capture_output=True,
+        text=True,
+    )
+    if check.returncode != 0:  # Certo can't install them: its sandbox has no network
+        raise RuntimeError(
+            f"the project's environment can't import {', '.join(NEEDED)}: install the "
+            "firm with its dev extras (`uv sync --extra dev`) on this machine "
+            f"({check.stderr.strip().splitlines()[-1] if check.stderr.strip() else 'no detail'})"
+        )
     return folder

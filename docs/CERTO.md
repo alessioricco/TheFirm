@@ -220,7 +220,9 @@ ledger or keys.
 **Set it up (once):**
 
 1. On the DGX, a checkout of the firm (code only), with its environment:
-   `git clone ... /path/to/firm && cd /path/to/firm && uv sync`.
+   `git clone ... /path/to/firm && cd /path/to/firm && uv sync --extra dev`
+   (the dev extras bring pytest, which Certo's checks run in each project;
+   without them `prepare` refuses, as Certo can't install it offline).
 2. Its settings, in that checkout's git-ignored `private/certo-mcp.env`
    (the model server is local there):
    ```bash
