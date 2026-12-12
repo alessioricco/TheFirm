@@ -1537,3 +1537,25 @@ the owner was away (owner: "proceed without me, keep the project going").
 - **Runs in the owner's terminal**, like paper runs: it takes hours on a
   local model, so `/firm-floor` hands over the command rather than running
   it inside a Claude Code session.
+
+## 2026-12-12 — quantlab as a tool: Claude Code first, the firm's code later
+
+The owner has a research instrument, quantlab, on the DGX with an MCP
+server, and asked the firm to use it ("one of the infinite tools you can
+use"). Rules in docs/QUANTLAB.md.
+
+- **Claude Code first**: the server (SSH stdio, user scope) and quantlab's
+  skill are installed for the owner's user, not in this public repo, since
+  their settings name hosts and paths. A copy of quantlab's integration
+  guide lives in `private/`.
+- **Two records, not merged yet**: quantlab counts its trials per family in
+  its own ledger; the firm's deflated Sharpe counts only the firm's trials.
+  As long as only Claude Code reads quantlab, and trials there are spent
+  only on the owner's yes, that is acceptable. Before any firm agent spends
+  quantlab trials (senior quant or researchers), they must be mirrored into
+  the firm's global count (firm rule 5): TODO.md.
+- **The firm names itself**: client `thefirm-claude-code`, families
+  `thefirm-*`, so the owner can tell the firm's runs from others in
+  quantlab's ledger.
+- **Evidence, not a gate**: a quantlab verdict can shape a brief; only the
+  firm's verifier decides whether a strategy reaches paper trading.

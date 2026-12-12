@@ -24,6 +24,7 @@ and it never sits in the order path.
 8. [Slash commands](#8-slash-commands)
 9. [Later: the MCP endpoint](#9-later-the-mcp-endpoint)
 10. [Troubleshooting](#10-troubleshooting)
+11. [Other tools: quantlab](#11-other-tools-quantlab)
 
 ## 1. Why a console
 
@@ -222,3 +223,12 @@ CLI and the dashboard; the endpoint is read-only by default.
 | A background run stopped when you closed Claude Code | Background jobs live with the session: start unattended runs in their own terminal or the [systemd unit](USER_GUIDE.md#12-running-unattended-on-linux) |
 | `gh` fails with a certificate error | `gh` needs the sandbox off; Claude Code asks before running it that way |
 | Claude Code doesn't know the senior quant | New subagents load when the session starts: restart Claude Code |
+
+## 11. Other tools: quantlab
+
+Claude Code can also use **quantlab**, the owner's research instrument on
+the DGX, through its MCP server and the `quantlab-research` skill (both at
+user scope). Ask for it in words ("has quantlab tested volatility timing on
+BTC?"). Reading it is free; spending a quantlab trial or registering a
+claim needs your yes to that specific claim. Rules and what it is:
+[QUANTLAB.md](QUANTLAB.md).
