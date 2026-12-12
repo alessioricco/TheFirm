@@ -518,8 +518,9 @@ researcher agent, M5 methods library, M6 promotion gate).
 
 ## quantlab (owner, 2026-12-12; docs/QUANTLAB.md)
 
-- [x] Claude Code connected (user scope, SSH stdio on the DGX) and the
-      `quantlab-research` skill installed; rules in docs/QUANTLAB.md.
+- [x] Claude Code connected (user scope) and the `quantlab-research` skill
+      installed; rules in docs/QUANTLAB.md (optional; nothing
+      machine-specific in the repo).
 - [x] Senior quant: `/senior-quant` adds the firm's own quantlab hypotheses
       and verdicts (`thefirm-*` families only; read-only) to its context
       pack (2026-12-12).
@@ -529,8 +530,9 @@ researcher agent, M5 methods library, M6 promotion gate).
       owner's approval of a proposal.
 - [ ] Researchers using quantlab (firm's own MCP client, `thefirm` client
       name, `thefirm-*` families): design with the owner first.
-- [ ] quantlab's code sandbox isn't built on the DGX (`sandbox_run_analysis`
-      refuses model-written code until it is): owner, on the quantlab side.
+- [ ] quantlab's code sandbox isn't built on the owner's install
+      (`sandbox_run_analysis` refuses model-written code until it is): owner,
+      on the quantlab side.
 
 ## Milestone 7: opportunity scout (after milestone 3)
 

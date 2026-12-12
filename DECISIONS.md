@@ -1540,14 +1540,16 @@ the owner was away (owner: "proceed without me, keep the project going").
 
 ## 2026-12-12 — quantlab as a tool: Claude Code first, the firm's code later
 
-The owner has a research instrument, quantlab, on the DGX with an MCP
-server, and asked the firm to use it ("one of the infinite tools you can
-use"). Rules in docs/QUANTLAB.md.
+The owner runs a research instrument, quantlab, with an MCP server, and
+asked the firm to use it ("one of the infinite tools you can use"). Rules
+in docs/QUANTLAB.md.
 
-- **Claude Code first**: the server (SSH stdio, user scope) and quantlab's
-  skill are installed for the owner's user, not in this public repo, since
-  their settings name hosts and paths. A copy of quantlab's integration
-  guide lives in `private/`.
+- **Optional, and nothing machine-specific in the repo** (owner,
+  2026-12-12): the repo is public and not everyone runs quantlab; whoever
+  wants it installs it on their own infrastructure. The MCP server and the
+  skill are registered at user scope, and the owner's connection details
+  live in `private/`, so public docs name no hosts or machines.
+- **Claude Code first**: only Claude Code uses it for now.
 - **Two records, not merged yet**: quantlab counts its trials per family in
   its own ledger; the firm's deflated Sharpe counts only the firm's trials.
   As long as only Claude Code reads quantlab, and trials there are spent

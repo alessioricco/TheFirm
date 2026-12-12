@@ -226,9 +226,10 @@ CLI and the dashboard; the endpoint is read-only by default.
 
 ## 11. Other tools: quantlab
 
-Claude Code can also use **quantlab**, the owner's research instrument on
-the DGX, through its MCP server and the `quantlab-research` skill (both at
-user scope). Ask for it in words ("has quantlab tested volatility timing on
-BTC?"). Reading it is free; spending a quantlab trial or registering a
-claim needs your yes to that specific claim. Rules and what it is:
-[QUANTLAB.md](QUANTLAB.md).
+If you run [quantlab](QUANTLAB.md) (an optional research instrument with an
+MCP server, installed on your own infrastructure), Claude Code can use it
+through its MCP server and the `quantlab-research` skill, both registered at
+user scope. Ask for it in words ("test volatility timing on BTC in
+quantlab"). Reading is free; spending a quantlab trial or registering a
+claim needs your yes to that specific claim; only the firm's own results
+(`thefirm-*` families) count. Rules: [QUANTLAB.md](QUANTLAB.md).
