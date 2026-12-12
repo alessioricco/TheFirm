@@ -724,7 +724,10 @@ uv run firm research brief            # show it
 Runs the researchers: one tick at a time, each running dossier's researcher
 takes one step (hypothesis through the local model, code through Certo in
 its sandbox, counted research backtests, then one submission to the
-verifier). It stops when no dossier is left to run, or keeps waiting with
+verifier). Backtests are few on purpose, since each one raises the bar for
+every strategy: the strategy's own defaults (from the brief) first, then
+what the model proposes; the defaults are submitted unless a variant's
+research Sharpe is higher by more than 0.25. It stops when no dossier is left to run, or keeps waiting with
 `--wait`. Owner commands (`pause`, `close`, `redirect`, `start`, the
 dashboard's buttons) apply at the next tick, so a running floor is steered
 from another terminal. Only one floor runs at a time (a lock in the state
@@ -744,7 +747,7 @@ the model server. Everything goes to `<state>/logs/research-floor.log`.
 | `--poll-seconds` | how often an idle floor checks (default 60; also the back-off step) |
 | `--max-ticks` | stop after this many ticks |
 | `--certo-minutes` | time limit of one Certo code task (default 20) |
-| `--backtests` | research backtests per dossier before it submits (default 6, within its trial budget) |
+| `--backtests` | research backtests per dossier before it submits (default 2: the strategy's own defaults first, then one variant the model proposes; each is a trial for the whole firm) |
 | `--synthetic-ok` | also research on synthetic data (scratch demos only) |
 | `--config`, `--root`, `--state-root` | as above |
 

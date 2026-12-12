@@ -578,14 +578,18 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   `tick` for async researchers; a `GiveUp` from a step closes the dossier
   with its reason, like `BudgetSpent`.
 - **Researcher agent** (`research/agent.py`, M4): `ModelResearcher(
-  backtests=6, code_attempts=2, ...)`, stateless: each step reads the
-  dossier and does the next thing: hypothesis (model, JSON answer, checked)
-  -> code (Certo task with the strategy contract `CONTRACT`; the file
+  backtests=2, margin=0.25, code_attempts=2, ...)`, stateless: each step
+  reads the dossier and does the next thing: hypothesis (model, JSON
+  answer, checked) -> code (Certo task with the strategy contract
+  `CONTRACT` and the brief, whose defaults become `default_params`; the file
   `strategy.py` must pass Certo's checks and hold exactly one class, read by
-  regex, never imported) -> research backtests (the model proposes params
-  from the code and the results so far; each result is a `trial {json}`
-  note, which is how a restart knows them) -> `submit_candidate` with the
-  best Sharpe. Unreadable answers and failed code are noted and retried a
+  regex, never imported) -> research backtests: first the strategy's own
+  defaults (`default_params(code)`: `ast.literal_eval` of the class
+  attribute, nothing run), then sets the model proposes from the code and
+  the results so far; each result is a `trial {json}` note, which is how a
+  restart knows them -> `submit_candidate` with the defaults, unless a
+  variant's research Sharpe beats theirs by more than `margin` (then the
+  best variant; without readable defaults, the best by Sharpe). Unreadable answers and failed code are noted and retried a
   bounded number of times, then `GiveUp`. Dataset: the one with most rows
   for the dossier's first instrument and timeframe.
 - **Brief proposals** (`research/proposals.py`): ideas from the senior

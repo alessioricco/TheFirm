@@ -1563,3 +1563,26 @@ in docs/QUANTLAB.md.
   for the firm, even though list tools return them.
 - **Evidence, not a gate**: a quantlab verdict can shape a brief; only the
   firm's verifier decides whether a strategy reaches paper trading.
+
+## 2026-12-12 — The researcher tests the brief's defaults first, and few variants
+
+The first real research run (a senior-quant brief, BTC daily) passed every
+check but the trial count: its six research backtests were near-copies of
+one strategy (research Sharpe 1.00 to 1.15), and they doubled the firm's
+global trial count, which raised the bar the strategy then failed. Owner
+chose to fix the researcher first (2026-12-12); the verifier's threshold
+stays as it is.
+
+- **Defaults first**: Certo now gets the brief and is told to use its
+  parameter defaults as `default_params`; the researcher's first backtest
+  runs them, read from the source with `ast.literal_eval` (never run).
+- **Two backtests by default** (`--backtests`, was 6): the defaults, then
+  one variant the model proposes.
+- **The defaults are submitted unless a variant is clearly better**: higher
+  research Sharpe by more than 0.25. Choosing the best of many variants is
+  the selection the trial-count check exists to punish; a well-argued brief
+  should stand or fall on its own defaults.
+- Not changed: the deflated-Sharpe minimum (0.95) and how trials are
+  counted. Counting an "effective" number of trials for near-identical
+  variants (as the method's authors suggest) would be a verifier change:
+  TODO, to justify on many trials and approve before any code.
