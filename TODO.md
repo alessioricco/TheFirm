@@ -454,13 +454,19 @@ researcher agent, M5 methods library, M6 promotion gate).
         first of each); let the model choose among datasets.
   - [x] Certo's sandbox on Linux (2026-12-12): no network, two relays to the
         model (`firm.sandbox.relay`); checked on the DGX with a probe.
-  - [ ] **Certo on the DGX, floor on the Mac** (owner, 2026-12-12): the floor
-        starts Certo over SSH (a key allowed only the firm's launcher), the
-        firm prepares each project there and copies it back to the Mac's
-        private store after each task (Certo's MCP can't return files). A firm
-        checkout on the DGX for the launcher and packages only; no data or
-        state there. Moving the whole floor (ledger, trial count, OOS vault)
-        is a later, separate plan.
+  - [x] **Certo on the DGX, floor on the Mac** (2026-12-12): `scripts/certo-host`
+        (forced command: serve | prepare | fetch), `FIRM_CERTO_SSH` on the Mac,
+        each project copied back after its task. Prepare/fetch checked live
+        over SSH; `serve` not yet (below).
+  - [ ] **Owner: let bubblewrap create user namespaces on the DGX.**
+        `kernel.apparmor_restrict_unprivileged_userns` went back to 1 on
+        2026-12-12 (between 14:50 and 15:55; it worked before), so bwrap is
+        denied `net_admin` and the firm refuses to start Certo (and agent
+        strategy code) there. docs/CERTO.md section 7, step 3.
+  - [ ] Owner: the DGX setup (checkout, settings, restricted key, host alias):
+        docs/CERTO.md section 7. Then I run the live `serve` check.
+  - [ ] Moving the whole floor to the DGX (ledger, trial count, OOS vault):
+        a later, separate plan.
   - [ ] Research model: qwen4 (`qwen4:35b-a3b`, MoE) vs `qwen3.8:27b` on
         the same generic Certo task (2026-12-12; results in private/TODO.md);
         the owner switches `config/models.yaml` only if qwen4 wins.

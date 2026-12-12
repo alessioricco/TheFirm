@@ -78,6 +78,7 @@ answered, and `qwen3.8:27b` on the DGX replied in about 11 seconds at
 | `CERTO_MAX_TASK_SECONDS` | `3600` | one task |
 | `CERTO_BIN` | `certo` | the Certo executable |
 | `FIRM_CERTO_WORKSPACE` | `<data root>/research/certo` | Certo's projects folder and its only root (also `CERTO_PROJECTS_DIR`) |
+| `FIRM_CERTO_SSH` | unset | the Mac only: run Certo on another machine through this SSH host (section 7) |
 | `FIRM_CERTO_MODEL_URL` | unset | set by the firm inside the Linux sandbox only: replaces `CERTO_LLM_BASE_URL` with the relay on Certo's own loopback |
 
 The workspace is in the private store: git-ignored, backed up with it, one
@@ -199,12 +200,54 @@ compared later.
 
 ## 7. Certo on the DGX
 
-Certo 0.2.4 is also installed on the DGX, reachable over SSH with a key
-that may only start `certo mcp` (stdio), the setup the SPEC describes. The
-firm doesn't use it for research yet: Certo's MCP tools report which files
-a run changed but can't return their contents, and the firm keeps agent
-code in its own private store and runs it in its own sandbox. It becomes
-the natural home of the research floor when the firm moves to the DGX.
+Certo can run on the DGX, next to the models, while the research floor stays
+on the Mac (owner, 2026-12-12). The floor reaches it over SSH with a key that
+may only run the firm's `scripts/certo-host`, which accepts three requests:
+
+| Request | Does |
+| --- | --- |
+| `serve` | Certo's MCP server on stdio, inside the DGX's OS sandbox (bubblewrap, no network but the relay to the model), one at a time |
+| `prepare <project>` | makes the project folder and its `.venv` there |
+| `fetch <project>` | sends the project's files back as a tar (not its `.venv`, caches or Certo's checkpoints) |
+
+After each task the floor copies the project back into the Mac's private
+store, which stays the copy the firm reads and verifies: Certo's MCP tools
+report which files a run changed but can't return their contents. The model
+is still named by the Mac on every task, and every task is still recorded in
+the Mac's ledger. The DGX holds Certo's projects only: no data store, state,
+ledger or keys.
+
+**Set it up (once):**
+
+1. On the DGX, a checkout of the firm (code only), with its environment:
+   `git clone ... /path/to/firm && cd /path/to/firm && uv sync`.
+2. Its settings, in that checkout's git-ignored `private/certo-mcp.env`
+   (the model server is local there):
+   ```bash
+   CERTO_LLM_BASE_URL=http://127.0.0.1:11434
+   CERTO_BIN=/path/to/certo
+   ```
+3. bubblewrap must be allowed to create user namespaces. On Ubuntu 24.04,
+   with `kernel.apparmor_restrict_unprivileged_userns = 1`, it isn't, and
+   the firm refuses to start Certo there (`no working OS sandbox`); the
+   AppArmor log shows `bwrap` denied `net_admin`. One fix is an AppArmor
+   profile for `bwrap` that allows `userns` (your system's choice; needs
+   sudo). Check with `bwrap --unshare-all --ro-bind / / true`.
+4. On the Mac, a key for this only, and on the DGX its line in
+   `~/.ssh/authorized_keys`, restricted to the launcher:
+   ```text
+   command="/path/to/firm/scripts/certo-host",restrict ssh-ed25519 AAAA... firm-floor
+   ```
+   and a host alias for it in the Mac's `~/.ssh/config` (say `certo-dgx`).
+5. On the Mac, in `private/certo-mcp.env`, keep `CERTO_LLM_BASE_URL` (the
+   researcher's own model calls use it) and add:
+   ```bash
+   FIRM_CERTO_SSH=certo-dgx
+   ```
+   Without `FIRM_CERTO_SSH`, Certo runs on the Mac as before.
+
+Check it: `ssh certo-dgx prepare check` prints nothing and exits 0;
+`ssh certo-dgx shell` is refused.
 
 ## 8. Troubleshooting
 

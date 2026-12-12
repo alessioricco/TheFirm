@@ -1,0 +1,11 @@
+#!/bin/sh
+# Certo for a research floor on another machine (docs/CERTO.md "Certo on the DGX").
+#
+# Meant as an SSH key's forced command on the machine that runs Certo:
+#   command="/path/to/firm/scripts/certo-host",restrict ssh-ed25519 AAAA... firm-floor
+# It accepts only: serve | prepare <project> | fetch <project> (SSH_ORIGINAL_COMMAND).
+# Settings: this checkout's private/certo-mcp.env (the model server is local here).
+set -eu
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(dirname "$here")
+exec "$repo/.venv/bin/python" -m firm.control.certo_host "$@"

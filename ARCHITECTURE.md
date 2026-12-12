@@ -623,7 +623,16 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   then the environment), finds Certo's install (two levels above its
   executable) and the model's port, and returns a `CertoServer` whose
   command is `firm.sandbox.certo.certo_command(...)` around
-  `scripts/certo-mcp`, on the research role's model. `model_gateway(
+  `scripts/certo-mcp`, on the research role's model. With `FIRM_CERTO_SSH` set it
+  runs Certo on another machine instead (`control/certo_host.py`): the
+  command is `ssh -T -o BatchMode=yes <host> serve`, and `server.host` is an
+  `SshCertoHost` (`prepare` there, `collect` = `fetch` a tar back, extracted
+  with tarfile's `data` filter); otherwise a `LocalCertoHost`. The other
+  machine runs `scripts/certo-host` as the SSH key's forced command
+  (`host_main`: `serve | prepare <p> | fetch <p>` from `SSH_ORIGINAL_COMMAND`,
+  anything else exits 2); `serve` builds the sandboxed launcher
+  (`certo_launch`) and runs it through `firm.models.certo.serve_stdio` (lock,
+  stdio passed through): only `firm.models` starts Certo (rule 8). `model_gateway(
   config_root, ledger)`: the egress gate with Ollama at `OLLAMA_HOST` (or
   the launcher's `CERTO_LLM_BASE_URL`). `ResearchSession` (async context
   manager): the manager wired with all of it plus `real_datasets` (only

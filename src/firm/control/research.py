@@ -198,65 +198,43 @@ def certo_server(
     repo: Path | None = None,
     poll_seconds: float = 5.0,
 ):  # type: ignore[no-untyped-def]
-    """The firm's one Certo server: `scripts/certo-mcp` inside its OS sandbox
-    (firm.sandbox.certo), on the research role's local model."""
-    import os
-    import sys
-    import tempfile
-    from urllib.parse import urlparse
+    """The firm's one Certo server, on the research role's local model, with its
+    host (`server.host`): here, `scripts/certo-mcp` inside its OS sandbox; or, when
+    `FIRM_CERTO_SSH` names a host, `scripts/certo-host` there over SSH, each
+    project copied back here after its task (firm.control.certo_host)."""
+    import shlex
 
+    from firm.control.certo_host import LocalCertoHost, SshCertoHost, certo_launch
     from firm.core.config import load_models_config
-    from firm.models.certo import (
-        CONFIG_DIR,
-        LAUNCHER,
-        WORKSPACE,
-        CertoServer,
-        certo_settings,
-        find_certo,
-    )
-    from firm.sandbox.certo import CertoSandbox, certo_command
+    from firm.models.certo import WORKSPACE, CertoServer, certo_settings
 
     repo = repo or repo_root()
     settings = certo_settings(repo)  # private/<launcher>.env, then the environment
-    url = settings.get("CERTO_LLM_BASE_URL")
-    if not url:
-        raise ValueError(
-            f"CERTO_LLM_BASE_URL isn't set: create {settings['_settings_file']} "
-            f"from {LAUNCHER}.env.example (docs/CERTO.md)"
+    remote = settings.get("FIRM_CERTO_SSH")
+    host: LocalCertoHost | SshCertoHost
+    if remote:
+        workspace = Path(settings.get("FIRM_CERTO_WORKSPACE") or Path(data_root) / WORKSPACE)
+        workspace.mkdir(parents=True, exist_ok=True)
+        ssh = ["ssh", "-T", "-o", "BatchMode=yes", "-o", "ServerAliveInterval=30"]
+        host = SshCertoHost([*ssh, *shlex.split(remote)], workspace)
+        command = host.serve_command()
+    else:
+        command, workspace = certo_launch(
+            repo=repo, data_root=data_root, state_root=state_root, settings=settings
         )
-    port = urlparse(url).port or 11434
-    certo_bin = find_certo(settings.get("CERTO_BIN"))
-    install = Path(os.path.realpath(certo_bin)).parents[2]  # .../<install>/(.venv/)bin/certo
-    home = Path.home()
-    workspace = Path(settings.get("FIRM_CERTO_WORKSPACE") or Path(data_root) / WORKSPACE)
-    workspace.mkdir(parents=True, exist_ok=True)
-    box = CertoSandbox(
-        workspace=workspace,
-        tmp=Path(tempfile.mkdtemp(prefix="firm-certo-")),
-        model_port=port,
-        hidden=(repo, Path(data_root), Path(state_root)),
-        readable=(
-            install,
-            home / CONFIG_DIR,
-            home / ".openhands",
-            repo / "scripts",
-            Path(settings["_settings_file"]),
-            repo / "src",
-            Path(sys.prefix),
-            Path(sys.base_prefix),
-        ),
-        writable=(home / ".openhands",),
-    )
+        host = LocalCertoHost(workspace)
     models = load_models_config(config_root)
     role = models.roles["research"]
-    return CertoServer(
-        certo_command(box, [str(repo / LAUNCHER)]),
+    server = CertoServer(
+        command,
         workspace,
         models=models,
         model=f"{role.provider}/{role.model}",
         sink=sink,
         poll_seconds=poll_seconds,
     )
+    server.host = host  # type: ignore[attr-defined]
+    return server
 
 
 def model_gateway(config_root: Path, ledger: Ledger, *, repo: Path | None = None):  # type: ignore[no-untyped-def]
@@ -371,15 +349,17 @@ class ResearchSession:
 
     async def code(self, dossier_id: str, task: str):  # type: ignore[no-untyped-def]
         """One Certo task in the dossier's project; the strategy file's bytes back."""
+        from firm.control.certo_host import LocalCertoHost
         from firm.research.agent import STRATEGY_FILE
-        from firm.research.certo_projects import prepare_project
         from firm.research.manager import CodeResult
 
-        folder = prepare_project(self._certo.workspace, dossier_id)
+        host = getattr(self._certo, "host", None) or LocalCertoHost(self._certo.workspace)
+        folder = await host.prepare(dossier_id)
         run = await self._certo.run_task(
             dossier_id, task, dossier_id=dossier_id, max_minutes=self.certo_minutes
         )
         status = await self._certo.wait(run, timeout=self.certo_minutes * 60 + 120)
+        await host.collect(dossier_id)  # Certo elsewhere: its files back here
         result = status.get("result") or {}
         file = folder / STRATEGY_FILE
         code = file.read_bytes() if file.is_file() else None
