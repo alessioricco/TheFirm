@@ -1563,3 +1563,22 @@ in docs/QUANTLAB.md.
   for the firm, even though list tools return them.
 - **Evidence, not a gate**: a quantlab verdict can shape a brief; only the
   firm's verifier decides whether a strategy reaches paper trading.
+
+## 2026-12-12 — Certo's sandbox on Linux: no network, relays to the model
+
+**Context.** Certo moves to the DGX next (owner, 2026-12-12: Certo on the
+DGX, the research floor stays on the Mac). On macOS the firm's sandbox
+opens only the model's port; bubblewrap can't do that (it shares the
+network or unshares it whole), which is why Certo was macOS only.
+
+**Decision.** On Linux Certo gets no network at all (`--unshare-all`, its own
+loopback only) and reaches the model server through two relays of the firm's
+(`firm.sandbox.relay`, standard library only): inside, on
+`127.0.0.1:<model port>`; outside, from a Unix socket in Certo's private
+temporary folder to the model server. The launcher takes the inside address
+from `FIRM_CERTO_MODEL_URL`. Hidden folders are empty tmpfs remounted
+read-only, so a write there fails instead of vanishing.
+
+**Rejected.** Certo's own Docker execution: Certo has no setting for the
+container's network, so its agent would reach the internet. `socat` for
+the relays: a new system dependency for a few dozen lines of asyncio.

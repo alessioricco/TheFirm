@@ -78,6 +78,7 @@ answered, and `qwen3.8:27b` on the DGX replied in about 11 seconds at
 | `CERTO_MAX_TASK_SECONDS` | `3600` | one task |
 | `CERTO_BIN` | `certo` | the Certo executable |
 | `FIRM_CERTO_WORKSPACE` | `<data root>/research/certo` | Certo's projects folder and its only root (also `CERTO_PROJECTS_DIR`) |
+| `FIRM_CERTO_MODEL_URL` | unset | set by the firm inside the Linux sandbox only: replaces `CERTO_LLM_BASE_URL` with the relay on Certo's own loopback |
 
 The workspace is in the private store: git-ignored, backed up with it, one
 project folder per research dossier. Nothing goes to stdout but MCP
@@ -132,9 +133,18 @@ Checked live (2026-11-19): a small generic task ran inside the sandbox and
 Certo verified it (pytest passed) in 78 s and 104k tokens, recorded as the
 dossier's model call.
 
-macOS only for now: on Linux, bubblewrap can't open one port and close the
-rest of the network, so the firm refuses to start Certo there until the
-research floor moves to the DGX with its own design.
+On Linux (the DGX), bubblewrap can't open one port and close the rest of
+the network, so Certo gets **no network at all**, only its own loopback,
+and reaches the model server through two small relays of the firm's
+(`firm.sandbox.relay`): one inside the sandbox listens on
+`127.0.0.1:<model port>`, one outside forwards a Unix socket in Certo's
+temporary folder to the model server. They forward bytes and read nothing.
+The rest is the same as on the Mac: home, repository, data store and state
+hidden (empty and read-only), writes only to the workspace, the temporary
+folder and `~/.openhands`. Checked on the DGX (2026-12-12) with a probe:
+the planted secret unreadable, writes outside the workspace refused, the
+internet blocked, the model reached through the relays. Where no sandbox
+works, the firm refuses to start Certo.
 
 ## 4. Rules
 
