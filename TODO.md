@@ -458,13 +458,10 @@ researcher agent, M5 methods library, M6 promotion gate).
         (forced command: serve | prepare | fetch), `FIRM_CERTO_SSH` on the Mac,
         each project copied back after its task. Prepare/fetch checked live
         over SSH; `serve` not yet (below).
-  - [ ] **Owner: let bubblewrap create user namespaces on the DGX.**
-        `kernel.apparmor_restrict_unprivileged_userns` went back to 1 on
-        2026-12-12 (between 14:50 and 15:55; it worked before), so bwrap is
-        denied `net_admin` and the firm refuses to start Certo (and agent
-        strategy code) there. docs/CERTO.md section 7, step 3.
-  - [ ] Owner: the DGX setup (checkout, settings, restricted key, host alias):
-        docs/CERTO.md section 7. Then I run the live `serve` check.
+  - [x] DGX setup done (owner, 2026-12-12): AppArmor profile for bwrap,
+        firm checkout (`uv sync --extra dev`), restricted key and alias; live
+        check verified (Certo on the DGX wrote and tested a project for the
+        Mac's floor). The Mac's settings point the floor there (`FIRM_CERTO_SSH`).
   - [ ] Moving the whole floor to the DGX (ledger, trial count, OOS vault):
         a later, separate plan.
   - [ ] Research model: qwen4 (`qwen4:35b-a3b`, MoE) vs `qwen3.8:27b` on

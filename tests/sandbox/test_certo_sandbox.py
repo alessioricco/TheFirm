@@ -299,6 +299,15 @@ def test_a_project_gets_an_environment_without_downloading_anything(tmp_path) ->
         prepare_project(tmp_path, "../escape")
 
 
+def test_a_project_without_pytest_is_refused_at_once(tmp_path) -> None:
+    from firm.research.certo_projects import prepare_project
+
+    empty = tmp_path / "no-packages"
+    empty.mkdir()
+    with pytest.raises(RuntimeError, match="uv sync --extra dev"):
+        prepare_project(tmp_path / "ws", "d-001", site_packages=[str(empty)])
+
+
 def test_certo_settings_and_a_missing_model_address(tmp_path, monkeypatch) -> None:
     from firm.control.research import certo_server
     from firm.models.certo import certo_settings
