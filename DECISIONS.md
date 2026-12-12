@@ -1624,3 +1624,23 @@ result checked against an independent implementation:
 **Decision** (owner). The research role moves to qwen4. It isn't faster: it
 works in more steps and tokens, which are local and cost nothing. Two runs
 each is a small sample; the real dossiers will show more.
+
+## 2026-12-12 — Certo on the DGX for a floor on the Mac: SSH, three verbs, copy back
+
+**Context.** The owner wants Certo next to the models on the DGX, the
+research floor staying on the Mac (its ledger, trial count and OOS vault
+don't move). Certo's MCP tools can't return file contents.
+
+**Decision.** The DGX runs `scripts/certo-host` as an SSH key's forced
+command, which accepts only `serve` (the sandboxed MCP server on stdio),
+`prepare <project>` and `fetch <project>` (a tar of the project without its
+environment or Certo's checkpoints). The floor sets `FIRM_CERTO_SSH`, prepares
+there, and after each task copies the project into the Mac's private store,
+which stays the copy the firm reads and verifies (extracted with tarfile's
+`data` filter: no absolute paths, links or escapes). The Mac still names the
+model on every task and records it in its ledger. `serve` starts Certo through
+`firm.models.certo.serve_stdio`, so only `firm.models` starts Certo (rule 8).
+
+**Rejected.** Certo 0.2.4's own forced-command key (`certo mcp` unsandboxed,
+no way to fetch files); a shared folder between the machines (a network
+filesystem for private code, and two writers).

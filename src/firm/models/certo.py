@@ -58,7 +58,13 @@ def certo_settings(repo: Path) -> dict[str, str]:
             key, sep, value = line.partition("=")
             if sep and key.strip():
                 out[key.strip()] = value.strip().strip("'\"")
-    for key in ("CERTO_LLM_BASE_URL", "CERTO_LLM_MODEL", "CERTO_BIN", "FIRM_CERTO_WORKSPACE"):
+    for key in (
+        "CERTO_LLM_BASE_URL",
+        "CERTO_LLM_MODEL",
+        "CERTO_BIN",
+        "FIRM_CERTO_WORKSPACE",
+        "FIRM_CERTO_SSH",
+    ):
         if os.environ.get(key):
             out[key] = os.environ[key]
     out["_settings_file"] = str(path)
@@ -74,6 +80,21 @@ def find_certo(configured: str | None = None) -> str:
 
 LINE_LIMIT = 32 << 20  # a run's result can be long (checks' output tails)
 LOCK_NAME = ".firm-certo.lock"
+
+
+def serve_stdio(command: Sequence[str], workspace: Path) -> int:
+    """Run Certo's sandboxed launcher with this process's stdio (for a client on
+    another machine, over SSH: firm.control.certo_host), one server per workspace.
+    The client's CertoServer names the model and records every task."""
+    import subprocess
+
+    lock = WorkspaceLock(workspace)
+    lock.acquire()
+    try:
+        env = os.environ | {"FIRM_CERTO_WORKSPACE": str(workspace)}
+        return subprocess.run(list(command), env=env).returncode
+    finally:
+        lock.release()
 
 
 class CertoError(RuntimeError):
