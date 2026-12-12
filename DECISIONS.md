@@ -1582,3 +1582,22 @@ read-only, so a write there fails instead of vanishing.
 **Rejected.** Certo's own Docker execution: Certo has no setting for the
 container's network, so its agent would reach the internet. `socat` for
 the relays: a new system dependency for a few dozen lines of asyncio.
+
+## 2026-12-12 — Research model: qwen4:35b-a3b
+
+**Context.** The owner asked to try qwen4 (`qwen4:35b-a3b-q4_K_M`, a
+mixture-of-experts model) for Certo, and prefers reliability over speed.
+
+**Measured.** The same generic Certo task (two pandas indicators with tests,
+no strategy data), through the firm's sandboxed Certo, two rounds, each
+result checked against an independent implementation:
+
+| | qwen4 | qwen3.8 |
+| --- | --- | --- |
+| Verified and correct | 2 of 2 | 1 of 2 (the other: tool calls as text, no code) |
+| Time | 7.6, 6.6 min | 3.0 (gave up), 6.9 min |
+| Tokens, in | 426k, 504k | 153k, 122k |
+
+**Decision** (owner). The research role moves to qwen4. It isn't faster: it
+works in more steps and tokens, which are local and cost nothing. Two runs
+each is a small sample; the real dossiers will show more.

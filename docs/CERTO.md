@@ -73,7 +73,7 @@ answered, and `qwen3.8:27b` on the DGX replied in about 11 seconds at
 | Setting | Default | Meaning |
 | --- | --- | --- |
 | `CERTO_LLM_BASE_URL` | required | the DGX's Ollama, `http://<dgx-host>:11434` |
-| `CERTO_LLM_MODEL` | `ollama/qwen3.8:27b` | the model (`config/models.yaml`, role `research`; a test keeps them equal) |
+| `CERTO_LLM_MODEL` | `ollama/qwen4:35b-a3b-q4_K_M` | the model (`config/models.yaml`, role `research`; a test keeps them equal) |
 | `CERTO_LLM_TIMEOUT_SECONDS` | `1200` | one model call |
 | `CERTO_MAX_TASK_SECONDS` | `3600` | one task |
 | `CERTO_BIN` | `certo` | the Certo executable |
@@ -168,11 +168,17 @@ From [CLAUDE.md](../CLAUDE.md) and [SPEC.md](SPEC.md) ("Certo on the DGX"):
 
 ## 5. Models
 
-Pulled on the DGX (2026-11-19): `qwen3.8:27b`, `qwen3-coder:30b`,
+Pulled on the DGX (2026-11-19; qwen4 added since): `qwen4:35b-a3b-q4_K_M`, `qwen3.8:27b`, `qwen3-coder:30b`,
 `devstral-small-2:24b`, `gpt-oss:20b`, `nemotron-3.5-lightning:30b`,
 `gemma4:31b`, `gemma3:4b`, `d3:27b`.
 
-The research role uses **`qwen3.8:27b`** (owner, 2026-11-19). The SPEC's
+The research role uses **`qwen4:35b-a3b-q4_K_M`** (owner, 2026-12-12; it
+was `qwen3.8:27b` from 2026-11-19). On the same generic Certo task (two
+pandas indicators with tests), run twice on each: qwen4 wrote correct,
+verified code both times (6.6 and 7.6 minutes); qwen3.8 once (6.9 minutes),
+and once kept writing its tool calls as plain text and stopped with no code.
+qwen4 isn't faster: it takes more steps and two to four times the tokens.
+The owner prefers reliability over speed. Two runs each is a small sample. The SPEC's
 candidate `gpt-oss:120b` isn't pulled; the SPEC also says Certo's benchmark
 on the firm's own tasks should pick the final model, so others can be
 compared later.
@@ -207,5 +213,5 @@ the natural home of the research floor when the firm moves to the DGX.
 | `CERTO_LLM_BASE_URL: set CERTO_LLM_BASE_URL (Ollama on the DGX, ...) in <file>` | Create `private/certo-mcp.env` from `scripts/certo-mcp.env.example` and set the DGX's address. |
 | `exec: certo: not found` | Set `CERTO_BIN` in `private/certo-mcp.env` to your Certo executable. |
 | `permission denied: scripts/certo-mcp` | `chmod +x scripts/certo-mcp` |
-| The model doesn't answer | Is Ollama on the DGX reachable? `curl http://<dgx-host>:11434/api/tags` lists its models; is `qwen3.8:27b` among them? |
+| The model doesn't answer | Is Ollama on the DGX reachable? `curl http://<dgx-host>:11434/api/tags` lists its models; is the research model (`config/models.yaml`) among them? |
 | A task stops after an hour | `CERTO_MAX_TASK_SECONDS` (default 3600): split the task, or raise it in `private/certo-mcp.env`. |
