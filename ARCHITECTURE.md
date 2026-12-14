@@ -690,6 +690,16 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   interrupt (exit 130). Gotcha: never name a method `submit`
   outside order submission: rule 1's invariant test treats every `.submit(`
   call in `src/` as an order (dossiers use `record_submission`).
+- **Paper books** (`control/books.py`, 2026-12-14, paper service plan step 1):
+  a strategy in the paper service trades from its own book, a MARKET_STATUS
+  `paper_book_opened` event (event ID `paper-book:<verdict>`, once: `open_book`
+  returns the first opening on a restart) with its allocation, balances and
+  FX. `paper_book(ledger, verdict)` = that opening + every FILL with its
+  verdict ID (fills already carry it). `paper_account` (the market-level
+  account of one `firm paper run`, H's) leaves out every fill of a verdict
+  with a book, so a verdict trades from one or the other, never both;
+  `paper_status` shows `books` next to `accounts`. Not wired into a run yet
+  (step 3, the service).
 - **Promotion gate** (`control/promotion.py`, 2026-12-14, plan M6 part 1):
   `decide_promotion(...)` is the pure decision (passing verdict only; held
   unless real data, not already in paper, fewer than `max_paper_strategies`,

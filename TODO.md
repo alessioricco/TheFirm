@@ -500,6 +500,13 @@ researcher agent, M5 methods library, M6 promotion gate).
       recommendations (veto sells at the next open; separate books added up
       against limits; H stays separate until its exit check; start
       automatically at the next bar close). Build in four PRs.
+  - [x] Step 1 (2026-12-14): books per strategy in the ledger
+        (`control/books.py`), kept out of the market account; status shows
+        them.
+  - [ ] Step 2: risk across books (sum against the limits, per-strategy cap).
+  - [ ] Step 3: `firm paper serve` (deployments from the ledger, shared
+        feeds, isolation, start at next close, sell on veto).
+  - [ ] Step 4: docs, scratch live check with two deployments, owner's go.
 - [ ] Gate follow-ups: retire/demote a paper strategy (drift, SPEC); a held
       verdict is re-checked only by `firm paper promote`; strategies running
       in paper before the gate (H) aren't in its count.

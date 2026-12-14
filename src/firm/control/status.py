@@ -7,6 +7,8 @@ copy of the state.
 
 - **accounts**: per market and venue, the opening balances, the balances
   now (opening plus every fill since), the number of fills and the last one;
+- **books**: the same per strategy trading from its own book (`control.books`,
+  the paper service); their fills never count in a market account;
 - **runs**: whether the last start has a matching stop. A run killed without
   a chance to record its stop still shows as started: the ledger can't know.
 - **feeds**: the latest status of each live stream (fresh, stale, ...);
@@ -23,6 +25,7 @@ from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
+from firm.control.books import books
 from firm.control.paper import OPENED
 from firm.core.domain import Fill, LedgerEventType, Side
 from firm.data.reference import latest_instruments
@@ -53,6 +56,7 @@ def paper_status(ledger: Ledger, data_root: Path | None = None) -> dict[str, Any
     heartbeat: dict[str, dict[str, Any]] = {}
     halts: list[dict[str, Any]] = []
     fills_by_venue: dict[str, list[Fill]] = defaultdict(list)
+    all_fills: list[Fill] = []
     last_sequence, events = None, 0
     for e in ledger.read():
         events += 1
@@ -92,7 +96,9 @@ def paper_status(ledger: Ledger, data_root: Path | None = None) -> dict[str, Any
                     "at": p.get("at"),
                 }
         elif t is LedgerEventType.FILL:
-            fills_by_venue[p.get("venue")].append(Fill.model_validate(p))
+            f = Fill.model_validate(p)
+            all_fills.append(f)
+            fills_by_venue[p.get("venue")].append(f)
         elif t is LedgerEventType.FEED_STATUS and "status" in p:
             feeds[(p.get("provider"), p.get("symbol"))] = {
                 "provider": p.get("provider"),
@@ -111,33 +117,20 @@ def paper_status(ledger: Ledger, data_root: Path | None = None) -> dict[str, Any
                 }
             )
 
+    book_list = books(ledger)
+    in_books = {b["verdict_id"] for b in book_list}
     for (_market, venue), acc in accounts.items():
-        fills = fills_by_venue.get(venue, [])
-        balances: dict[str, Decimal] | None = {c: Decimal(v) for c, v in acc["opening"].items()}
-        for f in fills:
-            cur = _currencies(data_root, venue, f.instrument)
-            if cur is None or balances is None:
-                balances = None
-                continue
-            base, quote = cur
-            sign = 1 if f.side is Side.BUY else -1
-            balances[base] = balances.get(base, Decimal(0)) + sign * f.quantity
-            balances[quote] = balances.get(quote, Decimal(0)) - sign * f.quantity * f.price
-            balances[f.fee_currency] = balances.get(f.fee_currency, Decimal(0)) - f.fee
-        acc["balances"] = {c: _plain(v) for c, v in balances.items()} if balances else None
-        acc["fills"] = len(fills)
-        acc["last_fill"] = (
-            {
-                "at": fills[-1].filled_at.isoformat(),
-                "instrument": fills[-1].instrument,
-                "side": fills[-1].side.value,
-                "quantity": _plain(fills[-1].quantity),
-                "price": _plain(fills[-1].price),
-            }
-            if fills
-            else None
-        )
+        fills = [f for f in fills_by_venue.get(venue, []) if f.verdict_id not in in_books]
+        acc |= _rebuilt(acc["opening"], fills, data_root, venue)
         del acc["opened_at_sequence"]
+    book_status = []
+    for b in book_list:
+        fills = [f for f in all_fills if f.verdict_id == b["verdict_id"]]
+        book_status.append(
+            {k: b[k] for k in ("verdict_id", "strategy_id", "market", "venue", "allocation_pct")}
+            | {"opened_at": b.get("at"), "opening": dict(b["balances"])}
+            | _rebuilt(b["balances"], fills, data_root, b["venue"])
+        )
 
     pnl: dict[str, Decimal] = defaultdict(Decimal)
     try:
@@ -151,6 +144,7 @@ def paper_status(ledger: Ledger, data_root: Path | None = None) -> dict[str, Any
     return {
         "ledger": {"events": events, "last_sequence": last_sequence},
         "accounts": list(accounts.values()),
+        "books": book_status,
         "runs": list(runs.values()),
         "feeds": list(feeds.values()),
         "heartbeat": heartbeat,
@@ -161,6 +155,39 @@ def paper_status(ledger: Ledger, data_root: Path | None = None) -> dict[str, Any
             "net_pnl": {c: _plain(v) for c, v in pnl.items()},
             "error": trade_error,
         },
+    }
+
+
+def _rebuilt(
+    opening: dict[str, str], fills: list[Fill], data_root: Path | None, venue: str
+) -> dict[str, Any]:
+    """Balances now (opening plus fills; None if a fill's currencies are
+    unknown), the number of fills and the last one."""
+    balances: dict[str, Decimal] | None = {c: Decimal(v) for c, v in opening.items()}
+    for f in fills:
+        cur = _currencies(data_root, venue, f.instrument)
+        if cur is None or balances is None:
+            balances = None
+            continue
+        base, quote = cur
+        sign = 1 if f.side is Side.BUY else -1
+        balances[base] = balances.get(base, Decimal(0)) + sign * f.quantity
+        balances[quote] = balances.get(quote, Decimal(0)) - sign * f.quantity * f.price
+        balances[f.fee_currency] = balances.get(f.fee_currency, Decimal(0)) - f.fee
+    return {
+        "balances": {c: _plain(v) for c, v in balances.items()} if balances else None,
+        "fills": len(fills),
+        "last_fill": (
+            {
+                "at": fills[-1].filled_at.isoformat(),
+                "instrument": fills[-1].instrument,
+                "side": fills[-1].side.value,
+                "quantity": _plain(fills[-1].quantity),
+                "price": _plain(fills[-1].price),
+            }
+            if fills
+            else None
+        ),
     }
 
 
@@ -191,6 +218,14 @@ def describe(status: dict[str, Any]) -> list[str]:
                 f"  last fill {lf['at']}: {lf['side']} {lf['quantity']} {lf['instrument']} "
                 f"@ {lf['price']}"
             )
+    for b in status.get("books", []):
+        bal = b["balances"]
+        lines.append(
+            f"book {b['verdict_id']} {b['strategy_id']} on {b['venue']} "
+            f"({b['allocation_pct']}% of paper capital, opened {b['opened_at']}): "
+            + (", ".join(f"{c} {v}" for c, v in bal.items()) if bal else "balances unknown")
+            + f"; {b['fills']} fills"
+        )
     t = status["trades"]
     if t["error"]:
         lines.append(f"trades: can't rebuild from this ledger ({t['error']})")
