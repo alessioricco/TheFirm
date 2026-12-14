@@ -304,6 +304,12 @@ class EffectiveTrialsConfig(FirmModel):
     min_overlap_bars: int = Field(ge=30)  # fewer shared bars: the pair is unlinked
 
 
+class BenchmarkThresholds(FirmModel):
+    """The buy-and-hold check: net Sharpe minus holding's (annualised)."""
+
+    min_excess_sharpe: float
+
+
 class TrialThresholds(FirmModel):
     method: Literal["deflated_sharpe"]
     min_dsr: float = Field(gt=0, lt=1)
@@ -373,6 +379,7 @@ class VerifierConfig(FirmModel):
     sensitivity: SensitivityThresholds
     costs: CostThresholds
     trials: TrialThresholds
+    benchmark: BenchmarkThresholds | None = None  # None: the buy-and-hold check isn't run
 
 
 # --------------------------------------------------------------------------- models

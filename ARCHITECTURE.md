@@ -256,6 +256,12 @@ are int64 ns until the reader converts them; `as_of` must be timezone-aware.
   timeframe in the manifest, `session` alignment = exchange calendar, else
   24x7); unknown ones are left out of the variance, still counted in n, and
   reported (`trial_sharpes_unscaled`, plus `scale_periods_per_year`).
+- Buy and hold (2026-12-14, `checks/benchmark.py`, NAME `buy_and_hold`): with
+  a `benchmark` block in the verifier config, the in-sample net Sharpe must be
+  strictly above holding the instrument (all-1 targets through `run_backtest`,
+  same bars, sizing and costs) plus `min_excess_sharpe`. Runs after cost
+  realism; `verifier.in_sample_checks(config)` leaves it out when the block is
+  absent (older configs judge as before).
 - Effective trials (2026-12-13, `effective.py`): with `trials.effective` in
   the verifier config, the trial-count check clusters the trials by the
   correlation of their returns (`correlation_matrix`: same bar frequency,
@@ -712,6 +718,12 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   found by its SHA-256 among `<data root>/research/strategies/*/*-<sha12>.py`
   (then `examples`), the class by `research.agent.class_name` (regex, never
   imported). One instrument per deployment.
+- **Code sanity** (2026-12-14, `control/research.py` `code_sanity`): after a
+  verified Certo run, `ResearchSession.code` runs the strategy (sandboxed,
+  default params) on `SANITY_BARS` (3,000) synthetic bars of the dossier's
+  locked timeframe; a constant target or an exception returns
+  `CodeResult("sanity_failed", False, None, why)`, a failed attempt. No real
+  data, so no trial.
 - **Certo's effort and retries** (2026-12-14): `CertoServer.reasoning_effort`
   (set by `certo_server` from the research role's `reasoning_effort` in
   `config/models.yaml`) goes with every `run_task` and `run_resume`; "minimal"

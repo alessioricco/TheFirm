@@ -24,6 +24,7 @@ def test_clean_moving_average_crossover_passes(dataset, tmp_path) -> None:
         "data_quality": CheckStatus.PASSED,
         "lookahead_truncation": CheckStatus.PASSED,
         "cost_realism": CheckStatus.PASSED,
+        "buy_and_hold": CheckStatus.PASSED,
         "parameter_sensitivity": CheckStatus.PASSED,
         "trial_count": CheckStatus.PASSED,
         "hidden_out_of_sample": CheckStatus.PASSED,
