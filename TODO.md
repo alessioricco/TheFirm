@@ -487,6 +487,9 @@ researcher agent, M5 methods library, M6 promotion gate).
         verified twice and checked independently.
   - [ ] Owner: re-run the drop-reversal brief after the short-task PR merges
         (a new dossier with the same brief; its approval stands).
+  - [x] Code sanity run before the first counted backtest (2026-12-14): a
+        strategy whose target never changes on synthetic bars is a failed code
+        attempt (the turn-of-month code held all the time and cost 2 trials).
   - [ ] Moving the whole floor to the DGX (ledger, trial count, OOS vault):
         a later, separate plan.
   - [x] Research model: qwen4 (`qwen4:35b-a3b-q4_K_M`) beat `qwen3.8:27b` on

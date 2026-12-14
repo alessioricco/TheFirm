@@ -15,6 +15,7 @@ and `model_usage`, a dossier's tokens and cloud spend from the ledger.
 
 from __future__ import annotations
 
+import contextlib
 import json
 from collections.abc import Callable, Mapping
 from datetime import datetime
@@ -28,6 +29,70 @@ from firm.ledger.store import Ledger
 from firm.research.manager import Backtest, ModelUsage, Verify
 from firm.verify.research import ResearchBacktester
 from firm.verify.runner import verify_strategy_file
+
+SANITY_BARS = 3000  # synthetic bars a new strategy is run on before any counted backtest
+
+
+def code_sanity(
+    path: Path,
+    class_name: str,
+    params: Mapping[str, Any],
+    tf: str,
+    *,
+    data_root: Path,
+    hidden: tuple[Path, ...],
+    force_sandbox: bool = True,
+) -> str | None:
+    """Why a new strategy isn't a strategy, or None (DECISIONS 2026-12-14).
+
+    Its targets on `SANITY_BARS` synthetic bars of its timeframe (regimes up
+    and down; no real data, so no trial): a target that never changes (always
+    long or always flat) means the rules were not implemented: a turn-of-month
+    strategy that held all the time passed Certo's own tests and cost two
+    trials. A strategy that raises here is refused too. Runs in the sandbox."""
+    from datetime import UTC
+    from datetime import datetime as dt
+
+    import pandas as pd
+
+    from firm.core.timeframes import tf_seconds
+    from firm.data.synthetic import synthetic_bars
+    from firm.verify.strategy import load_strategy, private_root, sandbox_policy
+
+    rows = synthetic_bars(SANITY_BARS, seed=20261214, start=dt(2020, 1, 1, tzinfo=UTC), tf=tf)
+    step = pd.Timedelta(seconds=tf_seconds(tf))
+    frame = pd.DataFrame(
+        {
+            "open_time": pd.to_datetime([b.open_time for b in rows], unit="s", utc=True),
+            "open": [b.open for b in rows],
+            "high": [b.high for b in rows],
+            "low": [b.low for b in rows],
+            "close": [b.close for b in rows],
+            "volume": [b.volume for b in rows],
+        }
+    )
+    frame["close_time"] = frame["open_time"] + step
+    policy = sandbox_policy(path, data_root=data_root, hidden=hidden, force=force_sandbox)
+    loaded = load_strategy(path, class_name, sandbox=policy, private_root=private_root(data_root))
+    try:
+        p = dict(loaded.strategy.default_params) | dict(params)
+        targets = loaded.strategy.signals(frame.copy(), p)
+    except Exception as exc:  # its own failure, not the sandbox's (SandboxError propagates)
+        from firm.sandbox.client import SandboxError
+
+        if isinstance(exc, SandboxError):
+            raise
+        return f"it raised on synthetic {tf} bars: {str(exc)[:200]}"
+    finally:
+        loaded.close()
+    values = pd.Series(targets).fillna(0.0)
+    if len(values) and values.max() == values.min():
+        return (
+            f"its target never changes on {SANITY_BARS} synthetic {tf} bars "
+            f"(always {values.iloc[0]:g}): the rules aren't implemented"
+        )
+    return None
+
 
 RESUME_INSTRUCTION = (
     "You ran out of time. Continue now: write strategy.py and test_strategy.py with the "
@@ -441,7 +506,38 @@ class ResearchSession:
         code = file.read_bytes() if file.is_file() else None
         note = str(result.get("error") or result.get("summary") or status.get("state"))[:300]
         passed = bool(status.get("passed")) and status.get("verdict") == "verified"
+        if passed and code is not None:
+            why = await self._sanity(dossier_id, file, code)
+            if why is not None:  # verified by its own tests, but not a strategy
+                return CodeResult("sanity_failed", False, None, why)
         return CodeResult(status.get("verdict"), passed, code, note)
+
+    async def _sanity(self, dossier_id: str, file: Path, code: bytes) -> str | None:
+        """`code_sanity` on the dossier's locked timeframe, off the event loop."""
+        import asyncio
+
+        from firm.research.agent import SERIES_NOTE, class_name, default_params
+
+        dossier = self.manager.store.get(dossier_id)
+        tf = dossier.timeframes[0]
+        for n in reversed(dossier.notes):
+            if n.text.startswith(SERIES_NOTE):
+                with contextlib.suppress(ValueError, KeyError, TypeError):
+                    tf = json.loads(n.text[len(SERIES_NOTE) :])["tf"]
+                break
+        try:
+            cls = class_name(code)
+        except ValueError as exc:
+            return str(exc)
+        return await asyncio.to_thread(
+            code_sanity,
+            file,
+            cls,
+            default_params(code) or {},
+            tf,
+            data_root=self.data_root,
+            hidden=(self.state_root, self.config_root.parent),
+        )
 
 
 # ------------------------------------------------------------ brief proposals

@@ -1800,3 +1800,24 @@ counts as failed, and a dossier gets three code attempts instead of two
 
 **Rejected.** A longer time limit alone (the thinking runs used all of it);
 another model (qwen4 won the comparison).
+
+## 2026-12-14 — A sanity run between Certo and the first counted backtest
+
+**Context.** The turn-of-the-month dossier's code passed Certo's own tests but
+held the instrument all the time (exposure 100%, one entry in seven years,
+parameters with no effect): two counted trials judged buy and hold instead of
+the idea, which stayed untested. Certo's tests check what the model thought of
+testing, not that the rules are there.
+
+**Decision.** After a verified Certo run, the research session runs the new
+strategy in the sandbox, with its default parameters, on 3,000 synthetic bars
+of the dossier's timeframe (regimes up and down; no real data, so no trial).
+A target that never changes, or a strategy that raises, is a failed code
+attempt with the reason, and the researcher asks Certo again. Checked on the
+real files: the turn-of-month code is refused ("always 1"), the
+downside-momentum one passes.
+
+**Rejected.** A required test in Certo's task (written by the same model that
+missed the rule); a check in the verifier (by then the trials are spent);
+comparing exposure with the brief's expected trades (briefs are free text, and
+a rule can trade more or less than estimated and still be the rule).
