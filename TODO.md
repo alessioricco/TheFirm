@@ -452,9 +452,11 @@ researcher agent, M5 methods library, M6 promotion gate).
         `docs/plans/effective-trials.md`): returns kept per trial, clusters by
         correlation, two-stage benchmark, null simulations in the tests.
         Lands when the owner merges its PR.
-  - [ ] Effective trials, phase 2 (owner decides): returns for older trials by
-        re-running each with its exact window, counting nothing, attached only
-        if the trial ID matches. Until then they are one cluster each.
+  - [x] Effective trials, phase 2 (2026-12-14): `firm state backfill-returns`
+        re-runs a strategy's older trials, counting nothing; returns attached
+        only if the trial ID and the recorded Sharpe match.
+  - [ ] Owner: run `firm state backfill-returns` on the real state for each
+        strategy (commands and the dry-run result in private/TODO.md).
   - [ ] Effective trials, phase 3 (owner decides): re-verify the candidate
         that failed only on the trial count (it would open its hidden period
         for the first time).
