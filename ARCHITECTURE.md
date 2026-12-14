@@ -391,6 +391,11 @@ holdings), and a sell is capped at that book's own holdings; a verdict
 without a book sells only holdings that belong to no book. Every other limit
 still sums all holdings. Both fields default empty, so a single paper run is
 decided exactly as before. The paper service (step 3) fills them.
+`execution/portfolio.py` (step 3b): a `MarketAccount` with `verdict_id` and
+`allocation_pct` is a strategy's book; `risk_state` tags its holdings,
+reports its equity in `book_equity_gbp`, measures its P&L against its own
+allocation, and counts book allocations as allocated capital. Accounts
+without a verdict are valued exactly as before.
 
 ## execution
 
@@ -699,6 +704,14 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   interrupt (exit 130). Gotcha: never name a method `submit`
   outside order submission: rule 1's invariant test treats every `.submit(`
   call in `src/` as an order (dossiers use `record_submission`).
+- **Deployments** (`control/deployments.py`, paper service step 3a):
+  `deployments(ledger, state=, data_root=, examples=None)` -> (specs, [(verdict,
+  why not)]): `paper_strategies` (promoted, not vetoed) with the latest
+  promoted PROMOTION payload (venue, instrument, timeframe, parameters, code
+  hash, allocation), the market from the report's `costs.market`, the file
+  found by its SHA-256 among `<data root>/research/strategies/*/*-<sha12>.py`
+  (then `examples`), the class by `research.agent.class_name` (regex, never
+  imported). One instrument per deployment.
 - **Paper books** (`control/books.py`, 2026-12-14, paper service plan step 1):
   a strategy in the paper service trades from its own book, a MARKET_STATUS
   `paper_book_opened` event (event ID `paper-book:<verdict>`, once: `open_book`
