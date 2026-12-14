@@ -9,7 +9,8 @@ code, trials, notes), so a restart picks up where it stopped.
    history: `find_datasets`). If none has data, it gives up before any model
    call or Certo task.
 1. **Hypothesis** (model, through the egress gate, private): from the brief,
-   the market and the floor brief, a hypothesis and why the edge should
+   the market, the floor brief and the published methods matching the brief
+   (`firm.research.methods`), a hypothesis and why the edge should
    exist, written before any backtest, and the **one series** to test it on,
    chosen from that list (an unusable choice falls back to the first series
    with data). The choice is locked in the dossier's notes: every backtest
@@ -44,6 +45,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from firm.research.manager import BudgetSpent, GiveUp, ResearchTools
+from firm.research.methods import search
 
 STRATEGY_FILE = "strategy.py"
 TRIAL_NOTE = "trial "  # notes starting with this hold one backtest's JSON
@@ -130,6 +132,17 @@ def default_params(code: bytes) -> dict[str, int | float] | None:
     return None
 
 
+def _methods(brief: str) -> str:
+    """Published methods matching the brief (the methods library, plan M5)."""
+    cards = search(brief, k=3)
+    if not cards:
+        return ""
+    return (
+        "Published methods that may fit (methods, not answers; well-known effects "
+        "are often weaker today):\n" + "\n".join(f"- {c.prompt()}" for c in cards) + "\n"
+    )
+
+
 def trials(tools: ResearchTools) -> list[dict[str, Any]]:
     """The backtests this researcher recorded in its notes, oldest first."""
     out = []
@@ -197,6 +210,7 @@ class ModelResearcher:
             f"Brief: {d.brief}\nMarket: {d.market}\nInstruments: {', '.join(d.instruments)}\n"
             f"Timeframes: {', '.join(d.timeframes)}\n"
             + (f"Floor brief from the owner: {tools.floor_brief}\n" if tools.floor_brief else "")
+            + _methods(d.brief)
             + f"Series with data (test on exactly one; choose the one that fits the "
             f"hypothesis):\n{data}\n"
             "Answer with a JSON object only: "

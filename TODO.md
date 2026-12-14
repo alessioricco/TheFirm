@@ -402,8 +402,14 @@ researcher agent, M5 methods library, M6 promotion gate).
 - [ ] Researcher agent loop on Certo and local models: idea (with written
       rationale) → prototype → research loop → submit; budgets enforced by
       the manager, not the agent.
-- [ ] Knowledge base of published methods (papers, books, public talks) the
-      researchers search; method families out of scope listed.
+- [x] Knowledge base of published methods (papers, books, public talks) the
+      researchers search; method families out of scope listed (2026-12-14,
+      plan M5: `src/firm/research/methods.yaml`, full-text search, the matching
+      cards in the hypothesis prompt, `firm research methods`).
+  - [ ] Methods library follow-ups: grow it from the senior quant's sources
+        (owner reviews each card: public, generic, real references); cards
+        marked not testable open when the multi-series view or funding data
+        arrive.
 - [x] Research manager (M2, 2026-11-19): runs N researchers, queues the
       rest, enforces budgets (closes a dossier that spent one), pause /
       resume / redirect / close, floor brief; `firm research` commands.
