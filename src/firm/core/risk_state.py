@@ -24,6 +24,7 @@ class Holding(FirmModel):
     quantity: NonNegativeDecimal
     mark_price: PositiveDecimal
     quote_currency: CurrencyCode
+    verdict_id: Id | None = None  # the strategy book holding it (None: a market account)
 
 
 class RiskState(FirmModel):
@@ -37,6 +38,9 @@ class RiskState(FirmModel):
     market_pnl_gbp: dict[Id, Decimal]  # cumulative P&L per market
     market_peak_pnl_gbp: dict[Id, Decimal]
     fx_to_gbp: dict[CurrencyCode, PositiveDecimal]  # 1 unit of currency in GBP
+    # equity of each strategy book (paper service), by verdict: a book never
+    # holds more than this; verdicts without a book trade a market account
+    book_equity_gbp: dict[Id, PositiveDecimal] = Field(default_factory=dict)
 
 
 __all__ = ["Holding", "RiskState"]
