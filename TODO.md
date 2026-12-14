@@ -275,11 +275,10 @@ One PR per phase, test-first:
       and the watchdog on the Mac/DGX polls it over the private network
       (Tailscale), alerting through the same Telegram bot.
 - [x] (2026-11-19) Alert on a lost risk heartbeat (and when it's back).
-- [ ] **Owner: restart H** (found 2026-12-09: the run stopped 2026-11-20
-      before its exit check; restart command re-checked on a scratch copy
-      of state). `docs/COMMANDS.md` walkthrough steps 5-6 (`firm bus up`,
-      then `firm paper run`), verdict in `private/TODO.md`; needs `.env`
-      for Telegram, so it runs in the owner's terminal.
+- [x] **Restart H** (2026-12-14, Claude Code on the owner's word, real
+      state, Telegram on): bus and paper run detached under `caffeinate`;
+      urgent alert check passed (details in `private/TODO.md`). Exit check
+      after 7 closed daily bars, from 2026-12-21 00:00 UTC.
 - [ ] Dependabot PR #56 (setup-uv 10.4.2, released 2026-12-03): merge
       after the ~2-week supply-chain cooldown (from about 2026-12-17).
 - [ ] **H. The unattended run** (7+ closed bars) on the Linux box (24/7); strategy to choose then
@@ -497,6 +496,17 @@ researcher agent, M5 methods library, M6 promotion gate).
       allocation behind the one risk desk; until then a promoted strategy's
       paper run is started by hand (`firm paper run`). Design with the owner
       first: it changes the paper run (execution, risk), not just research.
+      Plan: `docs/plans/paper-service.md` (2026-12-14); owner took the
+      recommendations (veto sells at the next open; separate books added up
+      against limits; H stays separate until its exit check; start
+      automatically at the next bar close). Build in four PRs.
+  - [x] Step 1 (2026-12-14): books per strategy in the ledger
+        (`control/books.py`), kept out of the market account; status shows
+        them.
+  - [ ] Step 2: risk across books (sum against the limits, per-strategy cap).
+  - [ ] Step 3: `firm paper serve` (deployments from the ledger, shared
+        feeds, isolation, start at next close, sell on veto).
+  - [ ] Step 4: docs, scratch live check with two deployments, owner's go.
 - [ ] Gate follow-ups: retire/demote a paper strategy (drift, SPEC); a held
       verdict is re-checked only by `firm paper promote`; strategies running
       in paper before the gate (H) aren't in its count.
