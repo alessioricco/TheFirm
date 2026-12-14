@@ -1674,3 +1674,26 @@ per-strategy-name counts (gameable, ignores correlation); lowering min DSR
 (weakens the gate instead of measuring better); ONC with k-means (random
 restarts, not reproducible without more machinery); an eigenvalue-based
 effective N (no published use with the DSR).
+
+## 2026-12-14 — The researcher tests one series of the brief, chosen with the hypothesis
+
+**Context.** A brief lists instruments and timeframes; the researcher used
+only the first of each, and took the dataset with the most rows, tie-broken by
+version name (which once picked a version still holding a bad bar).
+
+**Decision.** The researcher shows the model every series of the brief that a
+dataset holds (bars and venue), and the model names one with its hypothesis;
+an unusable answer falls back to the first. The series and its dataset are
+locked in a dossier note before any backtest. Datasets rank clean first
+(every bar file went through the data-quality rule), then most rows.
+
+**Why one series, not all.** Every extra series is more counted trials and,
+on submission, another hidden period opened (each a trial): testing a
+strategy on every series of a broad brief would raise the bar for every
+strategy the firm verifies. Choosing before any backtest, from data facts
+only (bars, venue), is not selection on results. The model chooses because
+the series is part of the idea (a daily trend versus an intraday effect).
+
+**Rejected.** Every series (trials, openings); a series chosen by backtest
+(selection on results); the most bars across timeframes (always the finest
+timeframe, whatever the idea).

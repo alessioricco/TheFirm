@@ -286,14 +286,21 @@ def capture_methods(root: Path, version: str) -> dict[str, int]:
 
 def find_datasets(root: Path, instrument: str, tf: str) -> list[tuple[str, str, int]]:
     """Dataset versions holding native bars for `instrument` at `tf`:
-    (version, venue, rows), most rows first (then newest version name)."""
-    out: list[tuple[str, str, int]] = []
+    (version, venue, rows), best first.
+
+    Best = clean first (every bar file of the series went through the
+    data-quality rule, so no implausible bar is left in it: an older version
+    may still hold one, and the verifier would refuse it), then the most rows
+    (the longest history: more statistical power), then the version name (a
+    stable, arbitrary tie-break)."""
+    found: list[tuple[bool, str, str, int]] = []
     for path in sorted((Path(root) / "datasets").glob("ds-*.json")):
         try:
             manifest = DatasetManifest.model_validate_json(path.read_text())
         except (OSError, ValueError):
             continue
         rows: dict[str, int] = {}
+        clean: dict[str, bool] = {}
         for f in manifest.files:
             if (
                 f.kind == "bars"
@@ -302,5 +309,7 @@ def find_datasets(root: Path, instrument: str, tf: str) -> list[tuple[str, str, 
                 and not f.derived_from
             ):
                 rows[f.venue] = rows.get(f.venue, 0) + f.rows
-        out += [(manifest.dataset_version, venue, n) for venue, n in rows.items()]
-    return sorted(out, key=lambda r: (-r[2], r[0]))
+                clean[f.venue] = clean.get(f.venue, True) and f.quality_rule is not None
+        found += [(clean[v], manifest.dataset_version, v, n) for v, n in rows.items()]
+    found.sort(key=lambda r: (not r[0], -r[3], r[1]))
+    return [(version, venue, n) for _clean, version, venue, n in found]
