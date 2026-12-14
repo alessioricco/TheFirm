@@ -69,8 +69,11 @@ The contract (the backtester refuses anything else):
 - A method `signals(self, bars, params)` returning a pandas Series with one
   value per row of `bars`: the target position, a float in [0, 1]
   (0 = flat, 1 = fully long; no shorting, no leverage). NaN means flat.
-- `bars` is a pandas DataFrame with columns open, high, low, close, volume,
-  oldest first. `params` is a mapping like `default_params`.
+- `bars` is a pandas DataFrame, oldest first, with a plain integer index
+  (0, 1, 2, ...; never rely on it) and columns open_time and close_time
+  (pandas UTC timestamps: when the bar opened and closed; use them for any
+  calendar or time-of-day rule), open, high, low, close, volume.
+  `params` is a mapping like `default_params`.
 - Causal: the value at row i may use rows 0..i only. Never shift by a
   negative amount, never use future rows, never centre a window.
 - Validate `params` and raise ValueError on nonsense values.

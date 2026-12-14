@@ -487,6 +487,8 @@ researcher agent, M5 methods library, M6 promotion gate).
         verified twice and checked independently.
   - [ ] Owner: re-run the drop-reversal brief after the short-task PR merges
         (a new dossier with the same brief; its approval stands).
+  - [x] Strategy contract names the bar times (open_time, close_time, UTC;
+        integer index) (2026-12-14): calendar strategies had no way to see them.
   - [ ] Moving the whole floor to the DGX (ledger, trial count, OOS vault):
         a later, separate plan.
   - [x] Research model: qwen4 (`qwen4:35b-a3b-q4_K_M`) beat `qwen3.8:27b` on
