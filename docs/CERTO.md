@@ -184,6 +184,17 @@ candidate `gpt-oss:120b` isn't pulled; the SPEC also says Certo's benchmark
 on the firm's own tasks should pick the final model, so others can be
 compared later.
 
+**Reasoning effort (2026-12-14).** Certo sends an Ollama model no reasoning
+setting by default, and qwen4 then thinks before every step; on a strategy
+task it used Certo's whole 20 minutes thinking, without a tool call, three
+times. The research role sets `reasoning_effort: minimal` in
+`config/models.yaml`; the firm passes it with every Certo task, and LiteLLM
+turns it into Ollama's `think: false` (low, medium and high mean `think:
+true`). With it, the generic task above verified twice (4.3 and 8.3 minutes),
+both checked against an independent implementation. Remove the line to let
+the model think again. A task that runs out of time is resumed up to twice
+(`firm research floor --certo-resumes`) before it counts as a failed attempt.
+
 ## 6. Cost and budgets
 
 - Local models cost £0 in money, and Certo's accounting says so, which also

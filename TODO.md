@@ -481,6 +481,10 @@ researcher agent, M5 methods library, M6 promotion gate).
   - [x] Certo task shortened to the brief's rules (2026-12-14): the
         drop-reversal dossier closed with no file written (long task, the model
         stopped calling tools); no trial spent.
+  - [x] Certo without thinking (2026-12-14): research role
+        `reasoning_effort: minimal` (Ollama `think: false`), out-of-time runs
+        resumed up to twice, three code attempts per dossier; generic task
+        verified twice and checked independently.
   - [ ] Owner: re-run the drop-reversal brief after the short-task PR merges
         (a new dossier with the same brief; its approval stands).
   - [ ] Moving the whole floor to the DGX (ledger, trial count, OOS vault):

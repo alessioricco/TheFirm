@@ -191,7 +191,7 @@ class ModelResearcher:
         self,
         *,
         backtests: int = 2,
-        code_attempts: int = 2,
+        code_attempts: int = 3,
         hypothesis_attempts: int = 2,
         param_attempts: int = 2,
         margin: float = 0.25,

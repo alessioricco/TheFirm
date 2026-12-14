@@ -857,6 +857,8 @@ the model server. Everything goes to `<state>/logs/research-floor.log`.
 | `--poll-seconds` | how often an idle floor checks (default 60; also the back-off step) |
 | `--max-ticks` | stop after this many ticks |
 | `--certo-minutes` | time limit of one Certo code task (default 20) |
+| `--certo-resumes` | times a Certo task that ran out of time is resumed, keeping its context, before the attempt counts as failed (default 2) |
+| `--code-attempts` | Certo code tasks per dossier before the researcher gives up (default 3) |
 | `--backtests` | research backtests per dossier before it submits (default 2: the strategy's own defaults first, then one variant the model proposes; each is a trial for the whole firm) |
 | `--synthetic-ok` | also research on synthetic data (scratch demos only) |
 | `--no-notify` | don't send the promotion gate's decisions to the owner's Telegram (sent when `TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER_CHAT_ID` are set) |

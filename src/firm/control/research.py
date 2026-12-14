@@ -29,6 +29,11 @@ from firm.research.manager import Backtest, ModelUsage, Verify
 from firm.verify.research import ResearchBacktester
 from firm.verify.runner import verify_strategy_file
 
+RESUME_INSTRUCTION = (
+    "You ran out of time. Continue now: write strategy.py and test_strategy.py with the "
+    "file tools (call the tools, don't describe the calls), then run the tests."
+)
+
 
 def verification_desk(
     *,
@@ -254,6 +259,7 @@ def certo_server(
         sink=sink,
         poll_seconds=poll_seconds,
     )
+    server.reasoning_effort = role.reasoning_effort
     server.host = host  # type: ignore[attr-defined]
     return server
 
@@ -302,6 +308,7 @@ class ResearchSession:
         data_root: Path,
         state_root: Path,
         certo_minutes: int = 20,
+        certo_resumes: int = 2,
         now: Callable[[], datetime] | None = None,
         real_data_only: bool = True,
         notifier: Any = None,  # firm.notify.alerts.Sender: the owner hears promotions
@@ -311,6 +318,7 @@ class ResearchSession:
 
         self.config_root, self.data_root, self.state_root = config_root, data_root, state_root
         self.certo_minutes = certo_minutes
+        self.certo_resumes = certo_resumes
         self.real_data_only = real_data_only
         self.notifier = notifier
         self._outbox: Any = None
@@ -416,6 +424,17 @@ class ResearchSession:
             dossier_id, task, dossier_id=dossier_id, max_minutes=self.certo_minutes
         )
         status = await self._certo.wait(run, timeout=self.certo_minutes * 60 + 120)
+        resumes = 0
+        while status.get("verdict") == "budget_exhausted" and resumes < self.certo_resumes:
+            # out of time: continue the same run (it keeps its context) before the
+            # researcher counts the attempt as failed
+            resumes += 1
+            run = await self._certo.resume(
+                dossier_id, dossier_id=dossier_id, instruction=RESUME_INSTRUCTION
+            )
+            if run is None:
+                break
+            status = await self._certo.wait(run, timeout=self.certo_minutes * 60 + 120)
         await host.collect(dossier_id)  # Certo elsewhere: its files back here
         result = status.get("result") or {}
         file = folder / STRATEGY_FILE
