@@ -108,6 +108,10 @@ class TrialRegistry:
     def _aliases(self) -> dict[str, str]:
         return {a["from"]: a["to"] for a in _read(self.alias_path)}
 
+    def canonical(self, trial_id: str) -> str:
+        """The ID a trial is counted under (old IDs follow their alias chain)."""
+        return resolve(self._aliases(), trial_id)
+
     def alias(self, old_id: str, new_id: str) -> None:
         """Link a trial ID to its canonical ID (idempotent). An ID already linked
         is extended from the end of its chain, so each ID is linked at most once."""

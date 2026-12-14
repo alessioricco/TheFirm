@@ -270,6 +270,13 @@ are int64 ns until the reader converts them; `as_of` must be timezone-aware.
   them before counting, so the same backtest run again gives an older trial
   its returns. Gotcha: `scaled_sharpes` keeps every record (old behaviour);
   `scaled_sharpes_by_id` keys by canonical ID for the clusters.
+- `backfill.py` (2026-12-14, `firm state backfill-returns`): returns for
+  trials counted before they were kept. Re-runs every recorded trial of one
+  strategy on the windows its recording path used (research view as of
+  `recorded_at`; whole series / as of `recorded_at` / as of a stored report's
+  end), on each bar series of its dataset; attaches only when the trial ID
+  *and* the recorded Sharpe (1e-10) match. Never calls `record`: counts
+  nothing. `TrialRegistry.canonical(id)` follows aliases.
 - `state.py`: `state_root()`, `TrialRegistry` (counts canonical IDs; legacy
   IDs linked via `trial_aliases.jsonl`), `OosVault` (JSON lines; `alias`
   events link pre-content keys to content keys, and, with a `reason`, an

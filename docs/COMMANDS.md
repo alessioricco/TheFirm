@@ -310,13 +310,42 @@ Exit code: 0 pass, 1 fail, 2 unverified (including a sandbox that failed), 3 err
 
 ### firm state show
 
-The verifier's state, read-only: trials counted, out-of-sample openings,
+The verifier's state (read-only): trials counted, out-of-sample openings,
 reports.
 
 | Option | Meaning |
 | --- | --- |
 | `--state-root` | state folder |
 | `--json` | machine-readable output |
+
+### firm state backfill-returns
+
+Gives a strategy's older trials their per-bar returns, which the effective
+trial count clusters on (`docs/plans/effective-trials.md`, phase 2). Each
+recorded trial of the strategy is run again on the windows its recording path
+uses. Its returns are attached only when the recomputed trial ID **and** the
+recorded Sharpe both match. **No trial is counted.** Trials it can't
+reproduce are listed and left alone (`no_match`, `sharpe_differs`); OOS
+openings have no Sharpe and stay alone (`no_sharpe`).
+
+```bash
+uv run firm state backfill-returns --dry-run \
+    --strategy examples/strategies/ma_crossover.py:MovingAverageCrossover --market crypto
+uv run firm state backfill-returns \
+    --strategy data/research/strategies/d-001/strategy-xxxxxxxxxxxx.py:MyStrategy --market crypto
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--strategy` | `PATH:CLASS`, the code the trials ran (another version matches nothing) |
+| `--market` | market profile (costs, calendar) |
+| `--dry-run` | report what would be attached, attach nothing |
+| `--sandbox` | run the strategy in the sandbox (always on for the private store) |
+| `--jurisdiction` | default `uk` |
+| `--config` | config folder (default `config`) |
+| `--verifier` | verifier config (default `default`) |
+| `--root` | data store |
+| `--state-root` | state folder |
 
 ## firm ledger
 

@@ -167,7 +167,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     from firm.verify.state import state_root
 
     path_str, _, class_name = args.strategy.rpartition(":")
-    if not class_name:
+    if not path_str or not class_name:
         print("--strategy must be PATH:CLASS", file=sys.stderr)
         return EXIT_ERROR
     state = state_root(args.state_root)
@@ -219,6 +219,42 @@ def _verify_file(  # type: ignore[no-untyped-def]
         sink=LedgerSink(Ledger(ledger_path(state_root(args.state_root)))),
         sandbox=args.sandbox,
     )
+
+
+def _cmd_state_backfill(args: argparse.Namespace) -> int:
+    from firm.data.store import data_root
+    from firm.sandbox.client import SandboxError
+    from firm.verify.backfill import backfill_returns
+    from firm.verify.state import state_root
+
+    path_str, _, class_name = args.strategy.rpartition(":")
+    if not path_str or not class_name:
+        print("--strategy must be PATH:CLASS", file=sys.stderr)
+        return EXIT_ERROR
+    try:
+        done = backfill_returns(
+            strategy_path=Path(path_str),
+            class_name=class_name,
+            data_root=data_root(args.root),
+            config_root=Path(args.config),
+            jurisdiction=args.jurisdiction,
+            market=args.market,
+            state=state_root(args.state_root),
+            verifier_name=args.verifier,
+            sandbox=args.sandbox,
+            dry_run=args.dry_run,
+        )
+    except SandboxError as exc:
+        print(f"sandbox failed, nothing attached: {exc}", file=sys.stderr)
+        return 2
+    if not done:
+        print("no recorded trial of this strategy")
+    for b in done:
+        print(f"  {b.status:<14} {b.trial_id}  {b.detail}")
+    attached = sum(b.status == "attached" for b in done)
+    verb = "would attach" if args.dry_run else "attached"
+    print(f"{verb} returns to {attached} of {len(done)} trial(s); no trial counted")
+    return 0
 
 
 def _cmd_state_show(args: argparse.Namespace) -> int:
@@ -882,13 +918,29 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_data_store_parsers(data)
 
-    state = sub.add_parser("state", help="verifier state (read-only)").add_subparsers(
-        dest="state_cmd"
-    )
+    state = sub.add_parser("state", help="verifier state").add_subparsers(dest="state_cmd")
     show = state.add_parser("show", help="trials, out-of-sample openings, reports")
     show.add_argument("--state-root", help="default $FIRM_STATE_ROOT or ./state")
     show.add_argument("--json", action="store_true")
     show.set_defaults(func=_cmd_state_show)
+    bf = state.add_parser(
+        "backfill-returns",
+        help="returns for older trials of one strategy (re-runs them; counts nothing)",
+    )
+    bf.add_argument("--strategy", required=True, help="PATH:CLASS (the code the trials ran)")
+    bf.add_argument("--market", required=True, help="market profile name")
+    bf.add_argument("--dry-run", action="store_true", help="report only, attach nothing")
+    bf.add_argument(
+        "--sandbox",
+        action="store_true",
+        help="run the strategy in the sandbox (always on for the private store)",
+    )
+    bf.add_argument("--jurisdiction", default="uk")
+    bf.add_argument("--config", default="config")
+    bf.add_argument("--verifier", default="default")
+    bf.add_argument("--root", help="data store")
+    bf.add_argument("--state-root", help="default $FIRM_STATE_ROOT or ./state")
+    bf.set_defaults(func=_cmd_state_backfill)
 
     led = sub.add_parser("ledger", help="the append-only ledger").add_subparsers(dest="ledger_cmd")
     for name, func, text in (

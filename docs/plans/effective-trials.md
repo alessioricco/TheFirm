@@ -80,13 +80,17 @@ raw count.
       wired behind `trials.effective` in the verifier config (on in
       `default.yaml`; remove the block to go back), tests, docs. Merging it is
       the owner's approval of the verifier change.
-- [ ] **2. Returns for older trials (owner decides).** A command that re-runs
+- [x] **2. Returns for older trials** (owner: "build phase 2", 2026-12-14):
+      `firm state backfill-returns` (`firm.verify.backfill`). A command that re-runs
       a recorded trial **without counting anything** and attaches its returns
       only if the recomputed trial ID matches the recorded one (exact window,
       code, parameters). It must never re-run a research trial with a later
       `now`: a different window is a different trial and would be counted.
-      Until then, today's trials are each their own cluster and today's
-      verdicts are unchanged.
+      It also requires the recomputed Sharpe to equal the recorded one (costs,
+      sizing and the split aren't in the ID). Tries the research view as of the
+      trial's time and the manual windows (whole series, as of the trial's
+      time, as of each stored report's end) on every bar series of the
+      trial's dataset. Trials it can't reproduce stay their own cluster.
 - [ ] **3. Re-verifying an earlier candidate (owner decides).** A candidate
       that failed only the trial-count check never opened its hidden period;
       verifying it again under the new config would open it for the first
@@ -97,3 +101,7 @@ raw count.
       on the coarser frequency. Mirror each trial's returns hash into the
       ledger with its TRIAL event. Calibrate the 0.9 threshold once there are
       many real trials (the simulations say 0.9 is safe, not that it is best).
+      Also review then, on many trials and never on one candidate's result:
+      the within-cluster variance is pooled over all clusters, so one pair of
+      highly correlated trials with very different net Sharpes (e.g. different
+      turnover, so different costs) raises the bar for every candidate.
