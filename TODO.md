@@ -514,6 +514,14 @@ researcher agent, M5 methods library, M6 promotion gate).
         every book together; verdicts without a book decided as before.
   - [ ] Step 3: `firm paper serve` (deployments from the ledger, shared
         feeds, isolation, start at next close, sell on veto).
+    - [x] 3a (2026-12-14): `control/deployments.py`, promoted strategies as
+          `DeploymentSpec`s (file found by code hash, class read without
+          running it, market from the report); missing ones listed with why.
+    - [x] 3b (2026-12-14): `MarketAccount` can be a book (verdict,
+          allocation): holdings tagged, `book_equity_gbp`, P&L against its
+          own allocation, unallocated capital counts books.
+    - [ ] 3c: the service process (shared desks and feeds, one worker per
+          book, start at next close, sell on veto, isolation).
   - [ ] Step 4: docs, scratch live check with two deployments, owner's go.
 - [ ] Gate follow-ups: retire/demote a paper strategy (drift, SPEC); a held
       verdict is re-checked only by `firm paper promote`; strategies running

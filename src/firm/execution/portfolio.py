@@ -6,6 +6,10 @@ equity, equity at the start of the UTC day, and P&L per market against the
 capital that market started with. Rates to GBP come from `FxBook` (live
 market prices, never typed-in numbers); if any currency has no fresh rate,
 there is no risk state, and nothing new is ordered.
+
+An account can also be one strategy's book (the paper service): its holdings
+carry the book's verdict, its equity goes into `book_equity_gbp`, and its P&L
+is measured against its own allocation instead of the market's.
 """
 
 from __future__ import annotations
@@ -75,6 +79,18 @@ class MarketAccount:
     positions: tuple[Position, ...]
     marks: dict[str, Decimal]  # instrument -> last price (quote currency)
     rules: dict[str, InstrumentRules]  # instrument -> base/quote currencies
+    # a strategy's book (paper service): its verdict and its share of capital;
+    # None: the market's own account (a single paper run), valued as before
+    verdict_id: str | None = None
+    allocation_pct: float | None = None
+
+    def __post_init__(self) -> None:
+        if (self.verdict_id is None) != (self.allocation_pct is None):
+            raise ValueError(
+                "a book needs its verdict and its allocation, a market account neither"
+            )
+        if self.allocation_pct is not None and self.allocation_pct <= 0:
+            raise ValueError("a book's allocation must be positive")
 
 
 def starting_cash(capital_gbp: Decimal, allocation_pct: float, gbp_per_unit: Decimal) -> Decimal:
@@ -125,6 +141,7 @@ class Portfolio:
                     quantity=p.quantity,
                     mark_price=mark,
                     quote_currency=rules.quote_currency,
+                    verdict_id=acct.verdict_id,
                 )
             )
         return total, holdings
@@ -136,6 +153,7 @@ class Portfolio:
         holdings: list[Holding] = []
         pnl: dict[str, Decimal] = {}
         rates: dict[str, Decimal] = {}
+        books: dict[str, Decimal] = {}
         for acct in accounts:
             valued = self._equity(acct, fx, now)
             if valued is None:
@@ -143,8 +161,15 @@ class Portfolio:
             market_equity, market_holdings = valued
             equity += market_equity
             holdings += market_holdings
-            start = self.capital_gbp * Decimal(str(self.allocations_pct.get(acct.market, 0))) / 100
+            share = (
+                acct.allocation_pct
+                if acct.allocation_pct is not None
+                else self.allocations_pct.get(acct.market, 0)
+            )
+            start = self.capital_gbp * Decimal(str(share)) / 100
             pnl[acct.market] = pnl.get(acct.market, Decimal(0)) + market_equity - start
+            if acct.verdict_id is not None:
+                books[acct.verdict_id] = market_equity
             for h in market_holdings:
                 rate = fx.to_gbp(h.quote_currency, now)
                 assert rate is not None  # valued above
@@ -153,9 +178,13 @@ class Portfolio:
                 rate = fx.to_gbp(b.currency, now)
                 if rate is not None:
                     rates[b.currency] = rate
-        # Capital not allocated to any running market is cash in GBP.
-        running = {a.market for a in accounts}
-        unallocated = 100 - sum(v for k, v in self.allocations_pct.items() if k in running)
+        # Capital not held by a running market account or a book is cash in GBP.
+        running = {a.market for a in accounts if a.verdict_id is None}
+        unallocated = (
+            100
+            - sum(v for k, v in self.allocations_pct.items() if k in running)
+            - sum(a.allocation_pct or 0 for a in accounts if a.verdict_id is not None)
+        )
         equity += self.capital_gbp * Decimal(str(unallocated)) / 100
         if equity <= 0:
             return None
@@ -174,4 +203,5 @@ class Portfolio:
             market_pnl_gbp=pnl,
             market_peak_pnl_gbp=dict(self._market_peak),
             fx_to_gbp={c: r for c, r in rates.items() if c != BASE},
+            book_equity_gbp=books,
         )
