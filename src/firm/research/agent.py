@@ -4,11 +4,17 @@ It acts only through `ResearchTools`, one step per manager tick, and keeps
 no state of its own: everything it knows is in the dossier (hypothesis,
 code, trials, notes), so a restart picks up where it stopped.
 
-0. **Data first**: if no dataset holds the brief's bars, it gives up before
-   any model call or Certo task.
+0. **Data first**: the brief's series (every instrument x timeframe) that a
+   dataset holds, each with its best dataset (clean first, then the longest
+   history: `find_datasets`). If none has data, it gives up before any model
+   call or Certo task.
 1. **Hypothesis** (model, through the egress gate, private): from the brief,
    the market and the floor brief, a hypothesis and why the edge should
-   exist, written before any backtest.
+   exist, written before any backtest, and the **one series** to test it on,
+   chosen from that list (an unusable choice falls back to the first series
+   with data). The choice is locked in the dossier's notes: every backtest
+   and the submission use it. One series on purpose: each extra series is
+   more trials and another hidden period opened.
 2. **Code** (Certo, sandboxed, local model): a strategy file that follows the
    firm's contract, with its own tests; Certo's verdict is about the code.
    The bytes go to the private store. A failed attempt is noted; after
@@ -43,6 +49,7 @@ STRATEGY_FILE = "strategy.py"
 TRIAL_NOTE = "trial "  # notes starting with this hold one backtest's JSON
 CODE_FAILED_NOTE = "code attempt failed: "
 HYPOTHESIS_FAILED_NOTE = "hypothesis answer unreadable: "
+SERIES_NOTE = "series "  # the locked series: JSON {instrument, tf, dataset_version, venue}
 
 CONTRACT = f"""\
 Write `{STRATEGY_FILE}` in this folder: one trading strategy for the firm's
@@ -165,8 +172,8 @@ class ModelResearcher:
     async def step(self, tools: ResearchTools) -> None:
         d = tools.dossier
         if d.hypothesis is None:
-            self._where(tools)  # no data for the brief: give up before any model work
-            return self._hypothesis(tools)
+            menu = self._menu(tools)  # no data for the brief: give up before any model work
+            return self._hypothesis(tools, menu)
         if not d.code:
             return await self._code(tools)
         done = trials(tools)
@@ -176,19 +183,25 @@ class ModelResearcher:
         return self._submit(tools, done)
 
     # ------------------------------------------------------------ hypothesis
-    def _hypothesis(self, tools: ResearchTools) -> None:
+    def _hypothesis(self, tools: ResearchTools, menu: list[dict[str, Any]]) -> None:
         d = tools.dossier
         failed = sum(n.text.startswith(HYPOTHESIS_FAILED_NOTE) for n in d.notes)
         if failed >= self.hypothesis_attempts:
             raise GiveUp(f"no usable hypothesis after {failed} answers")
+        data = "\n".join(
+            f"- {m['instrument']} {m['tf']}: {m['bars']} bars ({m['venue']})" for m in menu
+        )
         prompt = (
             "You are a quantitative researcher. Propose ONE testable trading "
             "hypothesis for a long-only, no-leverage strategy decided on closed bars.\n"
             f"Brief: {d.brief}\nMarket: {d.market}\nInstruments: {', '.join(d.instruments)}\n"
             f"Timeframes: {', '.join(d.timeframes)}\n"
             + (f"Floor brief from the owner: {tools.floor_brief}\n" if tools.floor_brief else "")
-            + "Answer with a JSON object only: "
-            '{"hypothesis": "<one sentence>", "rationale": "<why the edge should exist>"}'
+            + f"Series with data (test on exactly one; choose the one that fits the "
+            f"hypothesis):\n{data}\n"
+            "Answer with a JSON object only: "
+            '{"hypothesis": "<one sentence>", "rationale": "<why the edge should exist>", '
+            '"series": "<instrument> <timeframe>"}'
         )
         answer = _json_object(tools.think([{"role": "user", "content": prompt}])) or {}
         h, r = answer.get("hypothesis"), answer.get("rationale")
@@ -196,6 +209,16 @@ class ModelResearcher:
             tools.note(f"{HYPOTHESIS_FAILED_NOTE}no hypothesis and rationale strings")
             return
         tools.write_hypothesis(h.strip()[:1000], r.strip()[:2000])
+        wanted = answer.get("series")
+        chosen = next(
+            (
+                m
+                for m in menu
+                if isinstance(wanted, str) and wanted.split() == [m["instrument"], m["tf"]]
+            ),
+            None,
+        )
+        self._lock(tools, chosen or menu[0], "chosen by the model" if chosen else "default")
 
     # ------------------------------------------------------------------ code
     async def _code(self, tools: ResearchTools) -> None:
@@ -203,10 +226,11 @@ class ModelResearcher:
         failed = sum(n.text.startswith(CODE_FAILED_NOTE) for n in d.notes)
         if failed >= self.code_attempts:
             raise GiveUp(f"no working strategy code after {failed} Certo tasks")
+        where = self._where(tools)
         task = (
             f"{CONTRACT}\nThe strategy tests this hypothesis: {d.hypothesis}\n"
-            f"Why: {d.rationale}\nIt trades {', '.join(d.instruments)} on "
-            f"{', '.join(d.timeframes)} bars.\nBrief: {d.brief}\n"
+            f"Why: {d.rationale}\nIt trades {where['instrument']} on "
+            f"{where['tf']} bars.\nBrief: {d.brief}\n"
             "Use the brief's rules, and its parameter defaults as `default_params` "
             "(numbers only: a list of values becomes one parameter each)."
         )
@@ -226,14 +250,47 @@ class ModelResearcher:
         tools.save_code(result.code, stem="strategy")
 
     # ------------------------------------------------------------- backtests
-    def _where(self, tools: ResearchTools) -> dict[str, str]:
+    def _menu(self, tools: ResearchTools) -> list[dict[str, Any]]:
+        """Every series of the brief that a dataset holds, in the brief's order,
+        each with its best dataset (`find_datasets`: clean, then longest)."""
         d = tools.dossier
-        instrument, tf = d.instruments[0], d.timeframes[0]
-        found = tools.datasets(instrument, tf)
-        if not found:
-            raise GiveUp(f"no dataset holds {instrument} {tf} bars")
-        version, venue, _rows = found[0]
-        return {"dataset_version": version, "venue": venue, "instrument": instrument, "tf": tf}
+        menu = []
+        for instrument in d.instruments:
+            for tf in d.timeframes:
+                found = tools.datasets(instrument, tf)
+                if found:
+                    version, venue, rows = found[0]
+                    menu.append(
+                        {
+                            "instrument": instrument,
+                            "tf": tf,
+                            "dataset_version": version,
+                            "venue": venue,
+                            "bars": rows,
+                        }
+                    )
+        if not menu:
+            series = ", ".join(f"{i} {tf}" for i in d.instruments for tf in d.timeframes)
+            raise GiveUp(f"no dataset holds any series of the brief ({series})")
+        return menu
+
+    @staticmethod
+    def _lock(tools: ResearchTools, m: dict[str, Any], why: str) -> dict[str, str]:
+        where = {k: str(m[k]) for k in ("dataset_version", "venue", "instrument", "tf")}
+        tools.note(SERIES_NOTE + json.dumps(where | {"why": why}, sort_keys=True))
+        return where
+
+    def _where(self, tools: ResearchTools) -> dict[str, str]:
+        """The dossier's locked series; a dossier from before series were
+        chosen locks the first series with data now, before its next step."""
+        for n in reversed(tools.dossier.notes):
+            if n.text.startswith(SERIES_NOTE):
+                try:
+                    s = json.loads(n.text[len(SERIES_NOTE) :])
+                    return {k: str(s[k]) for k in ("dataset_version", "venue", "instrument", "tf")}
+                except (ValueError, KeyError, TypeError):
+                    break
+        return self._lock(tools, self._menu(tools)[0], "default (locked late)")
 
     def _backtest(self, tools: ResearchTools, done: list[dict[str, Any]]) -> None:
         d = tools.dossier

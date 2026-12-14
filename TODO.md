@@ -455,13 +455,14 @@ researcher agent, M5 methods library, M6 promotion gate).
   - [x] Effective trials, phase 2 (2026-12-14): `firm state backfill-returns`
         re-runs a strategy's older trials, counting nothing; returns attached
         only if the trial ID and the recorded Sharpe match.
-  - [ ] Owner: run `firm state backfill-returns` on the real state for each
-        strategy (commands and the dry-run result in private/TODO.md).
+  - [x] `firm state backfill-returns` run on the real state for each strategy
+        (2026-12-14, owner's word; result in private/TODO.md).
   - [ ] Effective trials, phase 3 (owner decides): re-verify the candidate
         that failed only on the trial count (it would open its hidden period
         for the first time).
-  - [ ] Researcher: use every instrument/timeframe of the brief (now the
-        first of each); let the model choose among datasets.
+  - [x] Researcher: every instrument/timeframe of the brief with data is
+        offered; the model picks one series with the hypothesis, locked in
+        the dossier; datasets ranked clean first, then longest (2026-12-14).
   - [x] Certo's sandbox on Linux (2026-12-12): no network, two relays to the
         model (`firm.sandbox.relay`); checked on the DGX with a probe.
   - [x] **Certo on the DGX, floor on the Mac** (2026-12-12): `scripts/certo-host`
@@ -474,9 +475,9 @@ researcher agent, M5 methods library, M6 promotion gate).
         Mac's floor). The Mac's settings point the floor there (`FIRM_CERTO_SSH`).
   - [ ] Moving the whole floor to the DGX (ledger, trial count, OOS vault):
         a later, separate plan.
-  - [ ] Research model: qwen4 (`qwen4:35b-a3b`, MoE) vs `qwen3.8:27b` on
-        the same generic Certo task (2026-12-12; results in private/TODO.md);
-        the owner switches `config/models.yaml` only if qwen4 wins.
+  - [x] Research model: qwen4 (`qwen4:35b-a3b-q4_K_M`) beat `qwen3.8:27b` on
+        the same generic Certo task; the owner switched `config/models.yaml`
+        (2026-12-12; results in private/TODO.md).
   - [ ] Pause or unload researchers when the trading stack needs resources
         (with the scheduler, firm rule 9).
 - [ ] ML jobs on the DGX for researchers (training, model artifacts with
