@@ -256,6 +256,20 @@ are int64 ns until the reader converts them; `as_of` must be timezone-aware.
   timeframe in the manifest, `session` alignment = exchange calendar, else
   24x7); unknown ones are left out of the variance, still counted in n, and
   reported (`trial_sharpes_unscaled`, plus `scale_periods_per_year`).
+- Effective trials (2026-12-13, `effective.py`): with `trials.effective` in
+  the verifier config, the trial-count check clusters the trials by the
+  correlation of their returns (`correlation_matrix`: same bar frequency,
+  shared close times, at least `min_overlap_bars`; else NaN = unlinked;
+  `complete_linkage`: deterministic, ties by trial ID) and compares the
+  candidate with `effective_benchmark` (best of the clusters + best of the
+  largest cluster's variants). Raw-count numbers stay in the report
+  (`raw_*`, `n_trials_raw`). Returns come from `TrialRegistry.attach_returns`
+  / `returns()`: `trial_returns/<sha256>.json` (write-once) and the index
+  `trial_returns.jsonl` (first line per trial counts; a file failing its hash
+  is reported and the trial left alone). `record(trial, returns=...)` attaches
+  them before counting, so the same backtest run again gives an older trial
+  its returns. Gotcha: `scaled_sharpes` keeps every record (old behaviour);
+  `scaled_sharpes_by_id` keys by canonical ID for the clusters.
 - `state.py`: `state_root()`, `TrialRegistry` (counts canonical IDs; legacy
   IDs linked via `trial_aliases.jsonl`), `OosVault` (JSON lines; `alias`
   events link pre-content keys to content keys, and, with a `reason`, an

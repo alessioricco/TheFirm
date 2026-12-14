@@ -447,9 +447,17 @@ researcher agent, M5 methods library, M6 promotion gate).
         default, defaults submitted unless a variant is clearly better
         (DECISIONS). Certo gets the brief; list parameters become one number
         each.
-  - [ ] Verifier (discuss with the owner first): an "effective" number of
-        trials for near-identical variants (clustering, as Bailey and López
-        de Prado suggest), justified on many trials before any change.
+  - [x] Verifier: an effective number of trials for near-identical variants
+        (2026-12-13, owner asked for the plan and decisions in autonomy;
+        `docs/plans/effective-trials.md`): returns kept per trial, clusters by
+        correlation, two-stage benchmark, null simulations in the tests.
+        Lands when the owner merges its PR.
+  - [ ] Effective trials, phase 2 (owner decides): returns for older trials by
+        re-running each with its exact window, counting nothing, attached only
+        if the trial ID matches. Until then they are one cluster each.
+  - [ ] Effective trials, phase 3 (owner decides): re-verify the candidate
+        that failed only on the trial count (it would open its hidden period
+        for the first time).
   - [ ] Researcher: use every instrument/timeframe of the brief (now the
         first of each); let the model choose among datasets.
   - [x] Certo's sandbox on Linux (2026-12-12): no network, two relays to the

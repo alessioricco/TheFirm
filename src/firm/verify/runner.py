@@ -30,6 +30,7 @@ from firm.core.timeframes import periods_per_year
 from firm.data.dataset import open_dataset
 from firm.data.quality import implausible_bars
 from firm.verify.backtest import metrics, run_backtest
+from firm.verify.effective import ReturnSeries
 from firm.verify.state import OosVault, TrialRegistry, oos_scope
 from firm.verify.strategy import LoadedStrategy, load_strategy, private_root, sandbox_policy
 from firm.verify.trial_scale import legacy_periods
@@ -187,21 +188,17 @@ def _verify_loaded(
     split = split_in_sample(bars, vcfg.oos.fraction)
     in_sample = bars.iloc[:split].reset_index(drop=True)
     ppy = periods_per_year(profile.calendar, tf)  # the trial's scale, for the trial-count check
-    is_metrics = (
-        metrics(
-            run_backtest(
-                in_sample,
-                loaded.strategy.signals(in_sample.copy(), p),
-                cost_bps=cost_bps(profile, fees),
-                position=vcfg.sizing.position_pct / 100,
-            ),
-            0,
-            split,
-            1.0,
+    is_result = (
+        run_backtest(
+            in_sample,
+            loaded.strategy.signals(in_sample.copy(), p),
+            cost_bps=cost_bps(profile, fees),
+            position=vcfg.sizing.position_pct / 100,
         )
         if split > 1 and not issues
-        else {}
+        else None
     )
+    is_metrics = metrics(is_result, 0, split, 1.0) if is_result is not None else {}
     if not issues:
         registry.record(
             TrialRecord(
@@ -213,7 +210,10 @@ def _verify_loaded(
                 | ({"periods_per_year": ppy} if "sharpe_per_bar" in is_metrics else {}),
                 dataset_version=dataset_version,
                 recorded_at=now,
-            )
+            ),
+            returns=ReturnSeries.from_backtest(in_sample, is_result.net, ppy)
+            if is_result is not None
+            else None,
         )
 
     candidate = StrategyCandidate(

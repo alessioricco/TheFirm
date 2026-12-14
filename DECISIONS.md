@@ -1644,3 +1644,33 @@ model on every task and records it in its ledger. `serve` starts Certo through
 **Rejected.** Certo 0.2.4's own forced-command key (`certo mcp` unsandboxed,
 no way to fetch files); a shared folder between the machines (a network
 filesystem for private code, and two writers).
+
+## 2026-12-13 — Effective number of trials: near-identical trials deflated as one
+
+**Context.** The deflated Sharpe assumes independent trials. A researcher's
+nudged variants of one idea correlate almost perfectly, yet each raised the
+bar as a new idea, so every strategy paid for all earlier variants. The
+owner asked for a plan and let Claude Code decide in autonomy, for review in
+the PR (plan: `docs/plans/effective-trials.md`).
+
+**Decision.** With `trials.effective` in the verifier config, trials are
+clustered by the correlation of their per-bar returns (complete linkage at
+0.9, at least 100 shared bars, same bar frequency), and SR0 is the expected
+best of the clusters plus the expected best of the largest cluster's variants
+(pooled within-cluster variance). Trials without stored returns are their own
+cluster. Every trial is still counted (rule 5); the report keeps the raw-count
+numbers next to the effective ones. The verifier now keeps each trial's
+returns, write-once and hash-checked, in its state.
+
+**Why.** Clustering is the method López de Prado (2019) proposes for this;
+complete linkage at a fixed threshold is deterministic (the verdict ID is the
+report's hash), and families measured from returns can't be gamed by
+declaring them. The second SR0 term came from measurement: without it, pure
+noise passed 12% of searches over twenty variants of one idea; with it,
+4.75% over 2,000 searches (a single trial: 4.6%).
+
+**Rejected.** Families declared by the agent (gameable); per-market or
+per-strategy-name counts (gameable, ignores correlation); lowering min DSR
+(weakens the gate instead of measuring better); ONC with k-means (random
+restarts, not reproducible without more machinery); an eigenvalue-based
+effective N (no published use with the DSR).
