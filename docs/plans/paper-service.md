@@ -4,8 +4,9 @@ Owner request 2026-12-14 ("go for it": design it). The promotion gate (M6
 part 1, `control/promotion.py`) decides which verified strategies are in
 paper; today each one still needs its own hand-started `firm paper run`,
 which hosts one strategy with one account per market and venue. This plan
-makes paper trading follow the gate. **It changes execution and risk, so
-nothing is built until the owner answers the questions at the end.**
+makes paper trading follow the gate. It changes execution and risk; the
+owner answered the questions at the end on 2026-12-14 ("go with your
+recommendations").
 
 ## What exists
 
@@ -67,7 +68,14 @@ nothing is built until the owner answers the questions at the end.**
 4. Docs, `docs/COMMANDS.md` walkthrough, a scratch-state live check with two
    deployments, then the owner's go for the real state.
 
-## Questions for the owner
+## Questions for the owner (answered 2026-12-14: the recommendations)
+
+Decided: (1) a vetoed strategy holding a position sells at the next bar's
+open; (2) separate books, positions added up against the instrument limit,
+the later order shrunk; (3) H keeps its own run until its exit check, then
+is retired; (4) a promoted strategy starts automatically at its next bar
+close, with the owner's veto afterwards.
+
 
 1. **A veto while the strategy holds a position:** sell at the next bar's
    open (recommended: a vetoed strategy shouldn't keep risk), or keep the

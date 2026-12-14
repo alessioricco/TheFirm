@@ -496,9 +496,10 @@ researcher agent, M5 methods library, M6 promotion gate).
       allocation behind the one risk desk; until then a promoted strategy's
       paper run is started by hand (`firm paper run`). Design with the owner
       first: it changes the paper run (execution, risk), not just research.
-      Plan: `docs/plans/paper-service.md` (2026-12-14), four owner questions
-      open (veto with a position, two strategies on one instrument, H, start
-      on promotion).
+      Plan: `docs/plans/paper-service.md` (2026-12-14); owner took the
+      recommendations (veto sells at the next open; separate books added up
+      against limits; H stays separate until its exit check; start
+      automatically at the next bar close). Build in four PRs.
 - [ ] Gate follow-ups: retire/demote a paper strategy (drift, SPEC); a held
       verdict is re-checked only by `firm paper promote`; strategies running
       in paper before the gate (H) aren't in its count.

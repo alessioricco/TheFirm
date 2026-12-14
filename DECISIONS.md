@@ -1740,3 +1740,23 @@ execution and risk and so is designed with the owner first.
 **Rejected.** Starting a paper run from the research floor now (a second
 process path into execution, before the multi-strategy service and its
 shared risk exist); promoting when correlation is unknown.
+
+## 2026-12-14 — The paper service: one process, a book per strategy, one risk desk
+
+**Context.** The promotion gate decides who is in paper; each strategy still
+needs a hand-started `firm paper run` with a market-level account. Plan:
+`docs/plans/paper-service.md`.
+
+**Decision (owner, 2026-12-14, taking the recommendations).** One `firm paper
+serve` hosts every promoted strategy, each with its own book at the gate's
+allocation, behind the one risk desk (existing limits on the sum of books, plus
+a per-strategy cap). A promoted strategy starts automatically at its next bar
+close; a veto sells its position at the next bar's open. Two strategies on one
+instrument keep separate books whose positions add up against the instrument
+limit (the later order is shrunk). H keeps its own run until its exit check,
+then is retired.
+
+**Rejected.** A shared book for all strategies (no per-strategy P&L or drift);
+refusing promotions on an instrument already traded (the risk desk already
+bounds the total); waiting for the owner to confirm each start (the SPEC's gate
+is automatic, with the veto after).
