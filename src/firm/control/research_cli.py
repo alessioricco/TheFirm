@@ -169,7 +169,7 @@ def cmd_floor(args: argparse.Namespace) -> int:
     import asyncio
     import signal
 
-    from firm.control.cli import _tee_log
+    from firm.control.cli import _owner_notifier, _tee_log
     from firm.control.floor import LOG_FILE, FloorBusy, FloorRun, floor_lock
     from firm.control.research import ResearchSession
     from firm.data.store import data_root
@@ -185,6 +185,7 @@ def cmd_floor(args: argparse.Namespace) -> int:
             state_root=state,
             certo_minutes=args.certo_minutes,
             real_data_only=not args.synthetic_ok,
+            notifier=_owner_notifier(args.no_notify),
         ) as session:
             return await FloorRun(
                 session.manager,
@@ -297,6 +298,11 @@ def add_research_parser(sub: argparse._SubParsersAction) -> None:  # type: ignor
         "--synthetic-ok",
         action="store_true",
         help="also research on synthetic data (scratch demos; such verdicts never deploy)",
+    )
+    fl.add_argument(
+        "--no-notify",
+        action="store_true",
+        help="don't tell the owner the promotion gate's decisions on Telegram",
     )
     fl.set_defaults(func=cmd_floor)
 

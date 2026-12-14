@@ -11,7 +11,9 @@ Deterministic rules, no model anywhere in the path.
   `throttle_seconds`; when the thing recovers, the owner hears that too, but
   only if they heard the alert.
 - **Action:** a run started or stopped (`announce_start_stop`); a kill
-  switch released by the owner (sent if the owner heard about the halt).
+  switch released by the owner (sent if the owner heard about the halt); the
+  promotion gate's decision on a passing verdict (promoted, with the veto
+  command, or held, with why).
 
 `Outbox` delivers off the trading path: emitting never waits on Telegram.
 A background task sends with retries; every send, delivered or not, is a
@@ -85,6 +87,13 @@ def alert_for(
     ):
         key = f"halt:{payload.get('scope', '?')}:{payload.get('market')}"
         return Alert(f"{key}:ok", NotificationLevel.ACTION, f"kill switch released: {reason}", key)
+    if event_type is LedgerEventType.PROMOTION:
+        # a strategy passed verification: promoted (the owner can veto) or held
+        return Alert(
+            f"promotion:{payload.get('verdict_id')}:{payload.get('outcome')}",
+            NotificationLevel.ACTION,
+            f"promotion gate: {reason}",
+        )
     if event_type is LedgerEventType.MARKET_STATUS:
         kind = payload.get("kind")
         hb_key = f"heartbeat:{payload.get('market')}"

@@ -21,6 +21,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from firm.core.domain import LedgerEventType
 from firm.core.events import NULL_SINK, EventSink
 from firm.ledger.spend import dossier_model_usage
 from firm.ledger.store import Ledger
@@ -37,7 +38,12 @@ def verification_desk(
     now: Callable[[], datetime],
     jurisdiction: str = "uk",
     sink: EventSink = NULL_SINK,
+    promote: Callable[[str], object] | None = None,
 ) -> tuple[Backtest, Verify]:
+    """`promote(verdict_id)` runs after every passing verdict (the promotion
+    gate, `control.promotion.run_gate`); a gate that fails is recorded as a
+    held decision, never lost, and never undoes the verdict."""
+
     def backtest(
         path: Path,
         class_name: str,
@@ -100,6 +106,21 @@ def verification_desk(
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_bytes(result.report)
         candidate = json.loads(result.report)["candidate"]["candidate_id"]
+        if promote is not None and result.verdict.outcome.value == "pass":
+            try:
+                promote(result.verdict.verdict_id)
+            except Exception as exc:  # recorded; the verdict stands
+                sink.emit(
+                    LedgerEventType.PROMOTION,
+                    f"{result.verdict.strategy_id} ({result.verdict.verdict_id}) held: "
+                    f"the promotion gate failed: {exc}",
+                    {
+                        "verdict_id": result.verdict.verdict_id,
+                        "strategy_id": result.verdict.strategy_id,
+                        "outcome": "held",
+                        "reasons": [f"the promotion gate failed: {str(exc)[:300]}"],
+                    },
+                )
         return result.verdict.verdict_id, candidate, result.verdict.outcome.value
 
     return backtest, verify
@@ -283,6 +304,7 @@ class ResearchSession:
         certo_minutes: int = 20,
         now: Callable[[], datetime] | None = None,
         real_data_only: bool = True,
+        notifier: Any = None,  # firm.notify.alerts.Sender: the owner hears promotions
     ) -> None:
         from datetime import UTC
         from datetime import datetime as dt
@@ -290,6 +312,10 @@ class ResearchSession:
         self.config_root, self.data_root, self.state_root = config_root, data_root, state_root
         self.certo_minutes = certo_minutes
         self.real_data_only = real_data_only
+        self.notifier = notifier
+        self._outbox: Any = None
+        self._outbox_stop: Any = None
+        self._outbox_task: Any = None
         self.now = now or (lambda: dt.now(UTC))
         self.manager: Any = None
         self.ledger: Ledger | None = None
@@ -314,12 +340,39 @@ class ResearchSession:
             sink=sink,
         )
         await self._certo.start()
+        research_cfg = load_research_config(self.config_root)
+        gate_sink: Any = sink
+        if self.notifier is not None:  # promotions reach the owner (they can veto)
+            import asyncio
+
+            from firm.core.config import load_notify
+            from firm.notify.alerts import AlertingSink, Outbox
+
+            notify_cfg = load_notify(self.config_root)
+            self._outbox = Outbox(self.notifier, sink, notify_cfg)
+            self._outbox_stop = asyncio.Event()
+            self._outbox_task = asyncio.create_task(self._outbox.run(self._outbox_stop))
+            gate_sink = AlertingSink(sink, self._outbox, notify_cfg)
+
+        def promote(verdict_id: str) -> object:
+            from firm.control.promotion import run_gate
+
+            return run_gate(
+                verdict_id,
+                state=self.state_root,
+                data_root=self.data_root,
+                ledger=ledger,
+                sink=gate_sink,
+                gate=research_cfg.promotion,
+            )
+
         backtest, verify = verification_desk(
             data_root=self.data_root,
             config_root=self.config_root,
             state=self.state_root,
             now=self.now,
             sink=sink,
+            promote=promote,
         )
 
         def think(dossier_id: str, messages: list[dict[str, str]]) -> str:
@@ -329,7 +382,7 @@ class ResearchSession:
             return str(reply.text)
 
         self.manager = ResearchManager(
-            load_research_config(self.config_root),
+            research_cfg,
             DossierStore(self.data_root, sink=sink),
             backtest=backtest,
             verify=verify,
@@ -346,6 +399,10 @@ class ResearchSession:
     async def __aexit__(self, *exc: object) -> None:
         if self._certo is not None:
             await self._certo.close()
+        if self._outbox is not None:
+            self._outbox_stop.set()
+            await self._outbox_task
+            await self._outbox.drain()  # the owner hears what was decided
 
     async def code(self, dossier_id: str, task: str):  # type: ignore[no-untyped-def]
         """One Certo task in the dossier's project; the strategy file's bytes back."""

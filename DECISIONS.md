@@ -1674,3 +1674,27 @@ per-strategy-name counts (gameable, ignores correlation); lowering min DSR
 (weakens the gate instead of measuring better); ONC with k-means (random
 restarts, not reproducible without more machinery); an eigenvalue-based
 effective N (no published use with the DSR).
+
+## 2026-12-14 — The promotion gate: a ledger decision now, the paper service later
+
+**Context.** SPEC "Research floor" step 5: a verified strategy goes to paper by
+itself if its correlation with strategies in paper is below the limit and
+there is room; the owner is notified and can veto. The paper run hosts one
+strategy, started by hand.
+
+**Decision.** The gate is deterministic code in the composition root
+(`control/promotion.py`), run by the floor after every passing verdict and by
+the owner with `firm paper promote`. Each decision is a PROMOTION event;
+who is in paper is read from the ledger (promoted, not vetoed). Correlation
+uses the verifier's stored in-sample returns (kept since the effective trial
+count), compounded onto the coarser bars across timeframes. Anything the gate
+can't establish (synthetic data, unknown returns, too few shared bars) holds
+the strategy, with why; nothing is promoted on a guess. A gate that fails is
+recorded as a hold and never undoes the verdict. Running the promoted
+strategy stays a hand-started `firm paper run` until the paper service hosts
+several strategies behind one risk desk (plan M6 part 2), which changes
+execution and risk and so is designed with the owner first.
+
+**Rejected.** Starting a paper run from the research floor now (a second
+process path into execution, before the multi-strategy service and its
+shared risk exist); promoting when correlation is unknown.
