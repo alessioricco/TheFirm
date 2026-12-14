@@ -161,6 +161,7 @@ class CertoServer:
         `provider/model`: the research role's model from `config/models.yaml`."""
         self.command, self.workspace = list(command), Path(workspace)
         self.models, self.model, self.sink = models, model, sink
+        self.reasoning_effort: str | None = None  # the research role's, from config
         self.poll_seconds, self.call_timeout, self.clock = poll_seconds, call_timeout, clock
         self.version: str | None = None
         self._lock = WorkspaceLock(self.workspace)
@@ -250,6 +251,8 @@ class CertoServer:
             args["max_minutes"] = max_minutes
         if max_steps is not None:
             args["max_steps"] = max_steps
+        if self.reasoning_effort is not None:
+            args["reasoning_effort"] = self.reasoning_effort
         started = await self.call("run_task", args)
         return self._began(started, task, dossier_id)
 
@@ -261,6 +264,8 @@ class CertoServer:
         if self._active is not None:
             raise CertoBusy(f"one task at a time: run {self._active['run_id']} is still going")
         args: dict[str, Any] = {"project": project, "model": self.model, "auto_model": False}
+        if self.reasoning_effort is not None:
+            args["reasoning_effort"] = self.reasoning_effort
         if instruction:
             args["instruction"] = instruction
         started = await self.call("run_resume", args)

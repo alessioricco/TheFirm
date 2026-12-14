@@ -1778,3 +1778,25 @@ task drops to about 3,300 characters. No trial was spent by the failure.
 
 **Rejected.** More code attempts (the same long task fails the same way);
 another model (qwen4 won the comparison on shorter tasks).
+
+## 2026-12-14 — Certo's research model runs without thinking; out-of-time runs are resumed
+
+**Context.** The drop-reversal brief failed to get code three times: qwen4
+wrote for 20 minutes (27-30k tokens) without a tool call, even after the task
+was cut to 3,000 characters. Certo sends Ollama no reasoning setting by
+default, and qwen4 then thinks (measured: 100 characters of thinking for a
+one-word reply; none with `think: false`). Through LiteLLM, Ollama gets
+`think: true` for the efforts low/medium/high and `think: false` for any other.
+
+**Decision (owner, 2026-12-14: "try the reasoning effort change").** The
+research role in `config/models.yaml` sets `reasoning_effort: minimal`, sent
+with every Certo task and resume, so the model writes code without thinking
+first. Measured on the generic ATR/Donchian task through the firm's sandboxed
+Certo on the DGX: verified twice (258 s and 500 s), both correct against an
+independent implementation, against 386-450 s with thinking. A task that runs
+out of time is resumed (it keeps its context) up to twice before the attempt
+counts as failed, and a dossier gets three code attempts instead of two
+(owner: "increase the amount of looping").
+
+**Rejected.** A longer time limit alone (the thinking runs used all of it);
+another model (qwen4 won the comparison).

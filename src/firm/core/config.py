@@ -381,6 +381,11 @@ class VerifierConfig(FirmModel):
 class ModelRef(FirmModel):
     provider: Literal["ollama"]  # cloud providers only through Certo's ladder (later)
     model: Id
+    # how much the model reasons, passed to Certo's tasks: none sent when unset
+    # (Ollama then uses the model's own default; qwen4's is to think). Through
+    # LiteLLM, Ollama gets `think: true` for low/medium/high, `think: false` for
+    # any other value such as "minimal" (DECISIONS 2026-12-14).
+    reasoning_effort: Literal["minimal", "low", "medium", "high"] | None = None
 
 
 class AskConfig(FirmModel):

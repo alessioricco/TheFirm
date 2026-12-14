@@ -53,3 +53,49 @@ def test_a_failed_run_is_not_passed(tmp_path) -> None:
     )
     r = asyncio.run(s.code("d-002", "write it"))
     assert not r.passed and r.code is None and "pytest failed" in r.note
+
+
+class Resumable(StubServer):
+    """Out of time on the task, then each resume either runs out again or verifies."""
+
+    def __init__(self, workspace, outcomes):
+        super().__init__(workspace, None, write=False)
+        self.outcomes, self.resumed = list(outcomes), []
+
+    async def wait(self, run_id, *, timeout):
+        verdict = self.outcomes.pop(0)
+        if verdict == "verified":
+            (self.workspace / "d-001" / "strategy.py").write_text("class S:\n    pass\n")
+        return {
+            "state": "finished",
+            "verdict": verdict,
+            "passed": verdict == "verified",
+            "result": {"summary": verdict},
+        }
+
+    async def resume(self, project, *, dossier_id, instruction=None):
+        self.resumed.append((project, instruction))
+        return f"run-r{len(self.resumed)}"
+
+
+def test_a_run_out_of_time_is_resumed_before_it_counts_as_failed(tmp_path) -> None:
+    s = session(tmp_path, None)
+    s._certo = Resumable(tmp_path / "ws", ["budget_exhausted", "budget_exhausted", "verified"])
+    r = asyncio.run(s.code("d-001", "write it"))
+    assert r.passed and r.code is not None
+    assert len(s._certo.resumed) == 2 and "write" in s._certo.resumed[0][1]
+
+
+def test_resumes_are_limited(tmp_path) -> None:
+    s = session(tmp_path, None)
+    s.certo_resumes = 1
+    s._certo = Resumable(tmp_path / "ws", ["budget_exhausted", "budget_exhausted"])
+    r = asyncio.run(s.code("d-001", "write it"))
+    assert not r.passed and r.verdict == "budget_exhausted" and len(s._certo.resumed) == 1
+
+
+def test_other_failures_are_not_resumed(tmp_path) -> None:
+    s = session(tmp_path, None)
+    s._certo = Resumable(tmp_path / "ws", ["inconclusive"])
+    r = asyncio.run(s.code("d-001", "write it"))
+    assert not r.passed and s._certo.resumed == []

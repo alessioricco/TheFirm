@@ -195,3 +195,37 @@ def test_tool_errors_and_a_dead_server_are_errors(tmp_path, monkeypatch) -> None
 
     with pytest.raises(CertoError, match="stopped"):
         asyncio.run(crash())
+
+
+def test_the_configured_reasoning_effort_goes_with_every_task_and_resume(
+    tmp_path, monkeypatch
+) -> None:
+    """qwen4 on Ollama thinks unless told not to; Certo's default sends nothing.
+    The research role's `reasoning_effort` (config/models.yaml) goes with every
+    run_task and run_resume ("minimal": LiteLLM sends Ollama `think: false`)."""
+    s = server(tmp_path, monkeypatch, polls=1)
+    s.reasoning_effort = "minimal"
+
+    async def go():
+        async with s:
+            await s.wait(await s.run_task("d-001", "write code", dossier_id="d-001"))
+            await s.resume("d-001", dossier_id="d-001", instruction="carry on")
+
+    asyncio.run(go())
+    sent = [c for c in calls(tmp_path) if c["tool"] in ("run_task", "run_resume")]
+    assert [c["args"].get("reasoning_effort") for c in sent] == ["minimal", "minimal"]
+
+
+def test_without_a_configured_effort_none_is_sent(tmp_path, monkeypatch) -> None:
+    async def go():
+        async with server(tmp_path, monkeypatch, polls=1) as s:
+            await s.wait(await s.run_task("d-001", "write code", dossier_id="d-001"))
+
+    asyncio.run(go())
+    (task,) = [c for c in calls(tmp_path) if c["tool"] == "run_task"]
+    assert "reasoning_effort" not in task["args"]
+
+
+def test_the_research_role_sets_minimal_effort() -> None:
+    role = load_models_config(REPO / "config").roles["research"]
+    assert role.reasoning_effort == "minimal"

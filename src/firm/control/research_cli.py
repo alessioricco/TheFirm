@@ -208,12 +208,13 @@ def cmd_floor(args: argparse.Namespace) -> int:
             data_root=root,
             state_root=state,
             certo_minutes=args.certo_minutes,
+            certo_resumes=args.certo_resumes,
             real_data_only=not args.synthetic_ok,
             notifier=_owner_notifier(args.no_notify),
         ) as session:
             return await FloorRun(
                 session.manager,
-                ModelResearcher(backtests=args.backtests),
+                ModelResearcher(backtests=args.backtests, code_attempts=args.code_attempts),
                 log,
                 wait=args.wait,
                 poll_seconds=args.poll_seconds,
@@ -322,6 +323,18 @@ def add_research_parser(sub: argparse._SubParsersAction) -> None:  # type: ignor
         "--synthetic-ok",
         action="store_true",
         help="also research on synthetic data (scratch demos; such verdicts never deploy)",
+    )
+    fl.add_argument(
+        "--code-attempts",
+        type=int,
+        default=3,
+        help="Certo code tasks per dossier before it gives up (default 3)",
+    )
+    fl.add_argument(
+        "--certo-resumes",
+        type=int,
+        default=2,
+        help="times a Certo task out of time is resumed before it counts as failed (default 2)",
     )
     fl.add_argument(
         "--no-notify",

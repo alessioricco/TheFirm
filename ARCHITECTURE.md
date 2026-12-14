@@ -712,6 +712,12 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   found by its SHA-256 among `<data root>/research/strategies/*/*-<sha12>.py`
   (then `examples`), the class by `research.agent.class_name` (regex, never
   imported). One instrument per deployment.
+- **Certo's effort and retries** (2026-12-14): `CertoServer.reasoning_effort`
+  (set by `certo_server` from the research role's `reasoning_effort` in
+  `config/models.yaml`) goes with every `run_task` and `run_resume`; "minimal"
+  reaches Ollama as `think: false` through LiteLLM. `ResearchSession.code`
+  resumes a `budget_exhausted` run up to `certo_resumes` times (default 2,
+  `RESUME_INSTRUCTION`) before returning; the researcher has 3 code attempts.
 - **Paper service** (`control/paper_service.py`, `firm paper serve`, step 3c):
   `Supervisor(build, sink, market_allocation_pct)`: `reconcile(specs)` each
   poll: failed tasks stopped first (not restarted until the service is), specs
