@@ -52,7 +52,7 @@ from firm.core.messages.subjects import (
     RiskHalt,
     RiskHeartbeat,
 )
-from firm.core.risk_state import RiskState
+from firm.core.risk_state import Holding, RiskState
 
 PositiveDecimal = Annotated[Decimal, Field(gt=0)]
 NonNegativeDecimal = Annotated[Decimal, Field(ge=0)]
@@ -195,6 +195,7 @@ class RiskDesk:
                 h.quantity
                 for h in s.holdings
                 if (h.market, h.venue, h.instrument) == (p.market, p.venue, p.instrument)
+                and _own(h, p, s)
             ),
             Decimal(0),
         )
@@ -268,11 +269,22 @@ class RiskDesk:
             "market": pct(limits.max_market_exposure_pct) - value(lambda h: h.market == p.market),
             "total": pct(lim.max_total_exposure_pct) - value(lambda h: True),
         }
+        book = s.book_equity_gbp.get(p.verdict_id)
+        if book is not None:  # a strategy book never holds more than its own equity
+            caps["book"] = book - value(lambda h: h.verdict_id == p.verdict_id)
         if limits.exposure_cap_per_exchange_pct is not None:
             caps["exchange"] = pct(limits.exposure_cap_per_exchange_pct) - value(
                 lambda h: h.market == p.market and h.venue == p.venue
             )
         return caps
+
+
+def _own(h: Holding, p: OrderProposal, s: RiskState) -> bool:
+    """Whether a holding is the proposing strategy's to sell: its own book's,
+    or, for a verdict without a book, the market account's (no book's)."""
+    if p.verdict_id in s.book_equity_gbp:
+        return h.verdict_id == p.verdict_id
+    return h.verdict_id not in s.book_equity_gbp
 
 
 def _digest(parts: list[object]) -> str:

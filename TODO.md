@@ -503,7 +503,10 @@ researcher agent, M5 methods library, M6 promotion gate).
   - [x] Step 1 (2026-12-14): books per strategy in the ledger
         (`control/books.py`), kept out of the market account; status shows
         them.
-  - [ ] Step 2: risk across books (sum against the limits, per-strategy cap).
+  - [x] Step 2 (2026-12-14): risk across books: `Holding.verdict_id` and
+        `RiskState.book_equity_gbp`; a book never holds more than its equity,
+        a strategy sells only its own book's coins, the firm-wide limits see
+        every book together; verdicts without a book decided as before.
   - [ ] Step 3: `firm paper serve` (deployments from the ledger, shared
         feeds, isolation, start at next close, sell on veto).
   - [ ] Step 4: docs, scratch live check with two deployments, owner's go.

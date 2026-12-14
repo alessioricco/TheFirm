@@ -383,6 +383,15 @@ rejects. Market drawdown is measured on that market's P&L below its peak,
 as a % of current equity. `firm.core.heartbeat.HeartbeatMonitor` is the
 execution-side check.
 
+Strategy books (2026-12-14, paper service plan step 2): `Holding.verdict_id`
+names the book holding it (None: a market account, H's) and
+`RiskState.book_equity_gbp` gives each book's equity. For a proposal whose
+verdict has a book, a buy gets one more cap, "book" (its equity minus its
+holdings), and a sell is capped at that book's own holdings; a verdict
+without a book sells only holdings that belong to no book. Every other limit
+still sums all holdings. Both fields default empty, so a single paper run is
+decided exactly as before. The paper service (step 3) fills them.
+
 ## execution
 
 - `adapter.py`: `VenueAdapter` ABC. Constructor runs the live-mode gate and
