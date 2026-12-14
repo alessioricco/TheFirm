@@ -392,3 +392,13 @@ def test_the_certo_task_stays_short(tmp_path) -> None:
     run(manager, ModelResearcher(backtests=1))
     assert "r" * 100 not in certo.tasks[0]  # the rationale stays out
     assert len(certo.tasks[0]) < 4000
+
+
+def test_the_contract_tells_certo_where_the_time_is() -> None:
+    """A calendar strategy needs the bar times: Certo assumed a DatetimeIndex
+    (2026-12-14), which the backtester doesn't give (a RangeIndex with
+    open_time and close_time columns)."""
+    from firm.research.agent import CONTRACT
+
+    assert "open_time" in CONTRACT and "close_time" in CONTRACT and "UTC" in CONTRACT
+    assert "integer index" in CONTRACT

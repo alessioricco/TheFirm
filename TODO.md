@@ -487,6 +487,8 @@ researcher agent, M5 methods library, M6 promotion gate).
         verified twice and checked independently.
   - [ ] Owner: re-run the drop-reversal brief after the short-task PR merges
         (a new dossier with the same brief; its approval stands).
+  - [x] Strategy contract names the bar times (open_time, close_time, UTC;
+        integer index) (2026-12-14): calendar strategies had no way to see them.
   - [x] Code sanity run before the first counted backtest (2026-12-14): a
         strategy whose target never changes on synthetic bars is a failed code
         attempt (the turn-of-month code held all the time and cost 2 trials).

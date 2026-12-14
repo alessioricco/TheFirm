@@ -1801,6 +1801,17 @@ counts as failed, and a dossier gets three code attempts instead of two
 **Rejected.** A longer time limit alone (the thinking runs used all of it);
 another model (qwen4 won the comparison).
 
+## 2026-12-14 — The strategy contract names the bar times
+
+**Context.** The strategy contract Certo gets listed the bars' columns as
+open, high, low, close, volume. A calendar strategy (turn of the month) needs
+the bar times: the first attempt held all the time, and the re-run's code
+twice required a DatetimeIndex, which the backtester doesn't give (the sanity
+run refused both). The bars have a plain integer index and `open_time` and
+`close_time` columns in UTC, in research, verification and paper alike.
+
+**Decision.** The contract says so, and tells the model to use those columns
+for any calendar or time-of-day rule and never to rely on the index.
 ## 2026-12-14 — A sanity run between Certo and the first counted backtest
 
 **Context.** The turn-of-the-month dossier's code passed Certo's own tests but
