@@ -222,6 +222,30 @@ def _verify_file(  # type: ignore[no-untyped-def]
     )
 
 
+def _cmd_paper_serve(args: argparse.Namespace) -> int:
+    import asyncio
+
+    from firm.control.paper_service import PaperService
+    from firm.data.store import data_root
+    from firm.verify.state import state_root
+
+    state = state_root(args.state_root)
+    service = PaperService(
+        config_root=Path(args.config),
+        jurisdiction=args.jurisdiction,
+        market=args.market,
+        data_root=data_root(args.root),
+        state_root=state,
+        lookback=args.lookback,
+        poll_seconds=args.poll_seconds,
+        examples=Path(__file__).resolve().parents[3] / "examples" / "strategies",
+        seconds=args.hours * 3600 if args.hours else None,
+        log=_tee_log(state, f"paper-serve-{args.market}.log"),
+        notifier=_owner_notifier(args.no_notify),
+    )
+    return asyncio.run(service.run())
+
+
 def _cmd_paper_promote(args: argparse.Namespace) -> int:
     from firm.control.promotion import PromotionError, run_gate
     from firm.core.config import load_research_config
@@ -1121,6 +1145,19 @@ def build_parser() -> argparse.ArgumentParser:
     watch.set_defaults(func=_cmd_feed_watch)
 
     paper = sub.add_parser("paper", help="paper trading").add_subparsers(dest="paper_cmd")
+    srv = paper.add_parser("serve", help="every promoted strategy on paper, each from its own book")
+    srv.add_argument("--market", required=True, help="market profile, e.g. crypto")
+    srv.add_argument("--lookback", type=int, default=200, help="bars of history (default 200)")
+    srv.add_argument("--hours", type=float, help="stop after this long (default: until Ctrl-C)")
+    srv.add_argument(
+        "--poll-seconds", type=float, default=60.0, help="how often it re-reads the promotions"
+    )
+    srv.add_argument("--no-notify", action="store_true", help="no alerts to the owner")
+    srv.add_argument("--jurisdiction", default="uk")
+    srv.add_argument("--config", default="config")
+    srv.add_argument("--root", help="data store")
+    srv.add_argument("--state-root", help="state and ledger (default $FIRM_STATE_ROOT or ./state)")
+    srv.set_defaults(func=_cmd_paper_serve)
     pro = paper.add_parser(
         "promote", help="run the promotion gate on a passing verdict (owner; also automatic)"
     )

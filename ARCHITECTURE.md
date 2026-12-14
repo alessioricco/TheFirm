@@ -712,6 +712,21 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   found by its SHA-256 among `<data root>/research/strategies/*/*-<sha12>.py`
   (then `examples`), the class by `research.agent.class_name` (regex, never
   imported). One instrument per deployment.
+- **Paper service** (`control/paper_service.py`, `firm paper serve`, step 3c):
+  `Supervisor(build, sink, market_allocation_pct)`: `reconcile(specs)` each
+  poll: failed tasks stopped first (not restarted until the service is), specs
+  gone (vetoed) retired via `worker.retire()` then stopped when
+  `await worker.done()`, new specs started in order if the market's strategy
+  allocations stay within its `paper_allocation_pct`, else refused once.
+  MARKET_STATUS kinds: `deployment_started`, `refused`, `retiring`,
+  `deployment_stopped`. `PaperService`: desks in-process (one `RiskDesk`,
+  kill switches restored), FX feeds shared, `Portfolio(allocations_pct={})`
+  over every worker's book account; per deployment `_deployment`: the
+  deployment gate, venue rules, `paper_book` or `open_book` (waits up to 2
+  min for FX), simulator with the book's balances, `MarketWorker` with
+  `book_allocation_pct`, REST bars, trade `Feed`, `MarketRunner`. Gotcha:
+  not on the bus while H's `firm paper run` uses it (a second risk consumer
+  would take H's proposals).
 - **Paper books** (`control/books.py`, 2026-12-14, paper service plan step 1):
   a strategy in the paper service trades from its own book, a MARKET_STATUS
   `paper_book_opened` event (event ID `paper-book:<verdict>`, once: `open_book`
