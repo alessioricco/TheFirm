@@ -488,8 +488,18 @@ researcher agent, M5 methods library, M6 promotion gate).
         (with the scheduler, firm rule 9).
 - [ ] ML jobs on the DGX for researchers (training, model artifacts with
       their training record); capped memory.
-- [ ] Promotion gate (deterministic) + owner veto; invariant test that no
-      agent-facing interface can promote or change the gate.
+- [x] Promotion gate (deterministic) + owner veto; invariant test that no
+      agent-facing interface can promote or change the gate (2026-12-14:
+      `control/promotion.py`, `firm paper promote | veto | promotions`, run by
+      the floor after every pass, decisions to the owner's Telegram).
+- [ ] Paper service hosting several strategies (plan M6 part 2): it reads
+      the promoted strategies from the ledger and runs each with its
+      allocation behind the one risk desk; until then a promoted strategy's
+      paper run is started by hand (`firm paper run`). Design with the owner
+      first: it changes the paper run (execution, risk), not just research.
+- [ ] Gate follow-ups: retire/demote a paper strategy (drift, SPEC); a held
+      verdict is re-checked only by `firm paper promote`; strategies running
+      in paper before the gate (H) aren't in its count.
 - [ ] **Dashboard v1** (owner request 2026-11-17): one web page, two views.
       Research floor: researchers, dossiers, stage, trials vs budget,
       results, live activity log; start, pause, redirect, close, briefs.

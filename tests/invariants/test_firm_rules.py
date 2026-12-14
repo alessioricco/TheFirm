@@ -124,6 +124,37 @@ def test_rule_03_agents_cannot_read_or_write_risk_config_capital_or_jurisdiction
     pytest.fail("placeholder")
 
 
+def test_rule_03_no_agent_facing_interface_can_promote_a_strategy_or_change_the_gate() -> None:
+    """The promotion gate (milestone 3 plan M6) runs only in the composition
+    root after a passing verdict; its numbers are in config/research.yaml,
+    which agent code can't read (rule 3, sandbox tests). A researcher acts only
+    through `ResearchTools`: none of its methods can promote, veto or reach
+    the gate, and nothing in the agents' package can import it."""
+    import inspect
+
+    from firm.research.manager import ResearchTools
+
+    public = {n for n, _ in inspect.getmembers(ResearchTools) if not n.startswith("_")}
+    assert public == {
+        "backtest",
+        "datasets",
+        "dossier",
+        "floor_brief",
+        "note",
+        "read_code",
+        "save_code",
+        "submit_candidate",
+        "think",
+        "write_code",
+        "write_hypothesis",
+    }, "a new researcher tool: check it can't promote, veto or change the gate, then list it"
+    src = Path(__file__).resolve().parents[2] / "src" / "firm"
+    for path in (src / "research").rglob("*.py"):
+        text = path.read_text()
+        for word in ("firm.control", "run_gate", "paper_strategies", "PROMOTION", "veto("):
+            assert word not in text, f"{path} reaches the promotion gate ({word})"
+
+
 def test_rule_04_final_oos_opened_once_per_strategy_instrument_timeframe_by_verifier_and_logged(
     dataset, tmp_path
 ) -> None:

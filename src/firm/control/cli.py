@@ -11,6 +11,7 @@ import sys
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from firm import __version__
 
@@ -219,6 +220,95 @@ def _verify_file(  # type: ignore[no-untyped-def]
         sink=LedgerSink(Ledger(ledger_path(state_root(args.state_root)))),
         sandbox=args.sandbox,
     )
+
+
+def _cmd_paper_promote(args: argparse.Namespace) -> int:
+    from firm.control.promotion import PromotionError, run_gate
+    from firm.core.config import load_research_config
+    from firm.data.store import data_root
+    from firm.ledger.sink import LedgerSink, ledger_path
+    from firm.ledger.store import Ledger
+    from firm.notify.alerts import AlertingSink, Outbox
+    from firm.verify.state import state_root
+
+    state = state_root(args.state_root)
+    ledger = Ledger(ledger_path(state))
+    sink: Any = LedgerSink(ledger)
+    notifier = _owner_notifier(False)
+    outbox = None
+    if notifier is not None:
+        from firm.core.config import load_notify
+
+        notify_cfg = load_notify(Path(args.config))
+        outbox = Outbox(notifier, sink, notify_cfg)
+        sink = AlertingSink(sink, outbox, notify_cfg)
+    try:
+        decision = run_gate(
+            args.verdict,
+            state=state,
+            data_root=data_root(args.root),
+            ledger=ledger,
+            sink=sink,
+            gate=load_research_config(Path(args.config)).promotion,
+        )
+    except PromotionError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    if outbox is not None:
+        import asyncio
+
+        asyncio.run(outbox.drain())
+    print(f"{decision.outcome.upper()}  {decision.strategy_id} ({decision.verdict_id})")
+    for r in decision.reasons:
+        print(f"  {r}")
+    for v, c in decision.correlations.items():
+        print(f"  correlation with {v}: {'unknown' if c is None else f'{c:.2f}'}")
+    if decision.outcome == "promoted":
+        print(f"  allocation: {decision.allocation_pct:g}% of paper capital")
+        print(f"  veto: firm paper veto {decision.verdict_id} --reason '...'")
+    return 0
+
+
+def _cmd_paper_veto(args: argparse.Namespace) -> int:
+    from firm.control.promotion import PromotionError, veto
+    from firm.ledger.sink import LedgerSink, ledger_path
+    from firm.ledger.store import Ledger
+    from firm.verify.state import state_root
+
+    ledger = Ledger(ledger_path(state_root(args.state_root)))
+    try:
+        strategy = veto(args.verdict, ledger=ledger, sink=LedgerSink(ledger), reason=args.reason)
+    except PromotionError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"vetoed: {strategy} ({args.verdict}) is out of paper")
+    return 0
+
+
+def _cmd_paper_promotions(args: argparse.Namespace) -> int:
+    from firm.control.promotion import paper_strategies
+    from firm.core.domain import LedgerEventType
+    from firm.ledger.sink import ledger_path
+    from firm.ledger.store import Ledger
+    from firm.verify.state import state_root
+
+    path = ledger_path(state_root(args.state_root))
+    if not path.is_file():
+        print("no ledger yet: no promotions")
+        return 0
+    ledger = Ledger(path)
+    in_paper = paper_strategies(ledger)
+    print(f"in paper: {len(in_paper)}")
+    for v, strategy in in_paper:
+        print(f"  {v}  {strategy}")
+    print("decisions:")
+    for e in ledger.read():
+        if e.event_type is LedgerEventType.PROMOTION or (
+            e.event_type is LedgerEventType.OWNER_COMMAND
+            and e.payload.get("kind") == "veto_promotion"
+        ):
+            print(f"  {e.recorded_at:%Y-%m-%d %H:%M}  {e.reason}")
+    return 0
 
 
 def _cmd_state_backfill(args: argparse.Namespace) -> int:
@@ -1031,6 +1121,22 @@ def build_parser() -> argparse.ArgumentParser:
     watch.set_defaults(func=_cmd_feed_watch)
 
     paper = sub.add_parser("paper", help="paper trading").add_subparsers(dest="paper_cmd")
+    pro = paper.add_parser(
+        "promote", help="run the promotion gate on a passing verdict (owner; also automatic)"
+    )
+    pro.add_argument("verdict", help="verdict ID (v-...) with a report in <state>/reports")
+    pro.add_argument("--config", default="config")
+    pro.add_argument("--root", help="data store")
+    pro.add_argument("--state-root", help="verifier state and ledger")
+    pro.set_defaults(func=_cmd_paper_promote)
+    vet = paper.add_parser("veto", help="take a promoted strategy out of paper (owner)")
+    vet.add_argument("verdict", help="verdict ID (v-...) of the promoted strategy")
+    vet.add_argument("--reason", required=True)
+    vet.add_argument("--state-root", help="ledger")
+    vet.set_defaults(func=_cmd_paper_veto)
+    pls = paper.add_parser("promotions", help="strategies in paper and the gate's decisions")
+    pls.add_argument("--state-root", help="ledger")
+    pls.set_defaults(func=_cmd_paper_promotions)
     pst = paper.add_parser(
         "status", help="accounts, runs, feeds, halts and P&L, from the ledger (read-only)"
     )

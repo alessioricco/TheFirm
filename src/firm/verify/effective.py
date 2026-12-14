@@ -167,3 +167,29 @@ def effective_benchmark(eff: EffectiveTrials, null_variance: float) -> tuple[flo
         eff.largest, eff.within_variance
     )
     return sr0, between
+
+
+def correlation(a: ReturnSeries, b: ReturnSeries, min_overlap: int) -> float | None:
+    """Return correlation of two strategies, also across bar frequencies: the
+    finer series is compounded onto the coarser one's bars (each coarser bar
+    takes the finer bars that closed in (previous close, its close]). None
+    when they share fewer than `min_overlap` bars or one is flat.
+
+    Used by the promotion gate. (The effective trial count still links only
+    trials of the same frequency: see the module docstring.)"""
+    if a.periods_per_year < b.periods_per_year:
+        a, b = b, a  # a: the finer (or equal) series, b: the coarser
+    if a.periods_per_year == b.periods_per_year:
+        x = pd.Series(a.net, index=a.close_ns)
+        y = pd.Series(b.net, index=b.close_ns)
+    else:
+        bucket = np.searchsorted(b.close_ns, a.close_ns, side="left")  # first close >= t
+        inside = (bucket > 0) & (bucket < len(b.close_ns))  # a full coarser interval
+        grown = pd.Series(np.log1p(a.net[inside])).groupby(bucket[inside]).sum()
+        x = pd.Series(np.expm1(grown.to_numpy()), index=b.close_ns[grown.index.to_numpy()])
+        y = pd.Series(b.net, index=b.close_ns)
+    both = pd.concat([x, y], axis=1, join="inner").dropna()
+    if len(both) < min_overlap:
+        return None
+    c = both.iloc[:, 0].corr(both.iloc[:, 1])
+    return None if c != c else float(c)

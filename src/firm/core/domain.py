@@ -515,6 +515,7 @@ class LedgerEventType(StrEnum):
     OWNER_COMMAND = "owner_command"
     MODEL_CALL = "model_call"
     DOSSIER = "dossier"  # a research dossier changed stage (M3)
+    PROMOTION = "promotion"  # the promotion gate's decision on a passing verdict (M3, M6)
 
 
 class LedgerEvent(FirmModel):

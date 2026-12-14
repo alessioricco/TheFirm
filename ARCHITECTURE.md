@@ -690,6 +690,26 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   interrupt (exit 130). Gotcha: never name a method `submit`
   outside order submission: rule 1's invariant test treats every `.submit(`
   call in `src/` as an order (dossiers use `record_submission`).
+- **Promotion gate** (`control/promotion.py`, 2026-12-14, plan M6 part 1):
+  `decide_promotion(...)` is the pure decision (passing verdict only; held
+  unless real data, not already in paper, fewer than `max_paper_strategies`,
+  returns known and `verify.effective.correlation` with each paper strategy
+  known and <= `max_correlation`; across bar frequencies the finer series is
+  compounded onto the coarser bars). `run_gate(verdict_id, ...)` loads the
+  stored report (refused unless it hashes to its ID), the candidate's stored
+  in-sample returns (its trial's `trial_returns`), `capture_methods`, and
+  emits a PROMOTION event (outcome, reasons, correlations, allocation, where,
+  parameters, code hash). `paper_strategies(ledger)` = promoted minus
+  OWNER_COMMAND `veto_promotion`; `veto(...)` refuses a verdict not in paper.
+  It lives in `control` because it reads the verifier's state (rule 4's
+  invariant: only `verify` and `control` import `firm.verify`).
+  `verification_desk(promote=...)` calls it after every pass; a gate that
+  raises becomes a held PROMOTION event and the verdict stands.
+  `ResearchSession(notifier=...)` wraps the gate's sink in an `AlertingSink`
+  with its own `Outbox` (drained at exit), so the owner hears each decision
+  (`alert_for`: PROMOTION -> ACTION). Starting the promoted strategy's paper
+  run is still by hand (`firm paper run`) until the paper service hosts
+  several deployments (M6 part 2).
 
 ## sandbox (milestone 3, R2; Certo: M4)
 

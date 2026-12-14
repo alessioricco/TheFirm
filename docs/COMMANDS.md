@@ -488,6 +488,57 @@ record its stop still shows as "running (last start has no stop)".
 uv run firm paper status
 ```
 
+### firm paper promote
+
+Runs the promotion gate (SPEC "Research floor" step 5) on a passing verdict;
+the research floor runs it by itself after every pass, and this command
+runs it again (after a hold, or for a hand-verified strategy). Deterministic:
+the verdict must rest on real data, fewer than `max_paper_strategies` may be
+in paper, and its returns' correlation with every strategy in paper must be
+known and at most `max_correlation` (`config/research.yaml`). Promoted, it
+gets `paper_allocation_pct` of paper capital; otherwise it is held, with
+why. Every decision is a PROMOTION event in the ledger and goes to the
+owner's Telegram when it is set up. (Starting its paper run is still by
+hand, `firm paper run`, until the paper service hosts several strategies.)
+
+| Option | Meaning |
+| --- | --- |
+| `verdict` | the verdict ID; its report must be in `<state>/reports/` |
+| `--config` | config folder (the gate's numbers) |
+| `--root` | data store (to check the data is real) |
+| `--state-root` | verifier state and ledger |
+
+```bash
+uv run firm paper promote v-xxxxxxxxxxxxxxxx
+```
+
+### firm paper veto
+
+The owner takes a promoted strategy out of paper (an OWNER_COMMAND in the
+ledger); it no longer counts towards the gate's limits.
+
+| Option | Meaning |
+| --- | --- |
+| `verdict` | the promoted verdict ID |
+| `--reason` | why (recorded) |
+| `--state-root` | ledger |
+
+```bash
+uv run firm paper veto v-xxxxxxxxxxxxxxxx --reason "too close to what I already run"
+```
+
+### firm paper promotions
+
+The strategies in paper (promoted, not vetoed) and every gate decision and veto.
+
+| Option | Meaning |
+| --- | --- |
+| `--state-root` | ledger |
+
+```bash
+uv run firm paper promotions
+```
+
 ### firm paper replay
 
 Runs a verified strategy's history through the paper path (risk desk, paper
@@ -756,7 +807,9 @@ its sandbox, counted research backtests, then one submission to the
 verifier). Backtests are few on purpose, since each one raises the bar for
 every strategy: the strategy's own defaults (from the brief) first, then
 what the model proposes; the defaults are submitted unless a variant's
-research Sharpe is higher by more than 0.25. It stops when no dossier is left to run, or keeps waiting with
+research Sharpe is higher by more than 0.25. Every passing verdict goes
+through the promotion gate (`firm paper promote`, below) and the owner hears
+its decision. It stops when no dossier is left to run, or keeps waiting with
 `--wait`. Owner commands (`pause`, `close`, `redirect`, `start`, the
 dashboard's buttons) apply at the next tick, so a running floor is steered
 from another terminal. Only one floor runs at a time (a lock in the state
@@ -778,6 +831,7 @@ the model server. Everything goes to `<state>/logs/research-floor.log`.
 | `--certo-minutes` | time limit of one Certo code task (default 20) |
 | `--backtests` | research backtests per dossier before it submits (default 2: the strategy's own defaults first, then one variant the model proposes; each is a trial for the whole firm) |
 | `--synthetic-ok` | also research on synthetic data (scratch demos only) |
+| `--no-notify` | don't send the promotion gate's decisions to the owner's Telegram (sent when `TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER_CHAT_ID` are set) |
 | `--config`, `--root`, `--state-root` | as above |
 
 ```bash
