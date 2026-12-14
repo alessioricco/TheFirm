@@ -1,0 +1,223 @@
+# The methods library (milestone 3 plan M5): published method families the
+# researchers search. Methods, not answers: firms don't publish their
+# strategies, and well-known effects are often weaker today. Generic and
+# public; nothing here comes from the firm's own results.
+#
+# Each card: family (one of firm.research.proposals.FAMILIES), the idea, how
+# the firm can test it (long-only, no leverage, one bar series per strategy,
+# decided on closed bars), the usual pitfalls, and references.
+# `testable: false` cards say why (the backtester or simulator can't do it yet).
+
+methods:
+  - id: time_series_momentum
+    family: momentum
+    name: Time-series momentum
+    idea: >-
+      An asset's own past return over the last months predicts its return over
+      the next weeks to months; hold it when its trailing return is positive.
+    firm_version: >-
+      Long when the trailing return over a lookback (or several, averaged) is
+      positive, flat otherwise; position size can scale down with volatility.
+    pitfalls: >-
+      Lookback choice is the main overfitting risk: prefer a few round
+      lookbacks or an average of several. Turnover at short lookbacks eats the
+      edge after costs. Sharp reversals cause drawdowns.
+    references:
+      - Moskowitz, Ooi, Pedersen (2012), "Time series momentum", Journal of Financial Economics 104(2).
+      - Hurst, Ooi, Pedersen (2017), "A Century of Evidence on Trend-Following Investing", Journal of Portfolio Management 44(1).
+    testable: true
+
+  - id: breakout_trend
+    family: momentum
+    name: Channel (Donchian) breakout trend following
+    idea: >-
+      Prices that break out of their recent range tend to keep going; the
+      classic rule buys a new N-bar high and exits on a shorter M-bar low.
+    firm_version: >-
+      Long after a close above the highest high of the previous N bars, flat
+      after a close below the lowest low of the previous M bars (M < N).
+    pitfalls: >-
+      Many parameter pairs look good in sample; use the textbook pairs and
+      test a few. Whipsaws in ranges; the edge lives in a few large trends.
+    references:
+      - Brock, Lakonishok, LeBaron (1992), "Simple Technical Trading Rules and the Stochastic Properties of Stock Returns", Journal of Finance 47(5).
+      - Clenow (2013), "Following the Trend", Wiley.
+    testable: true
+
+  - id: crypto_momentum
+    family: momentum
+    name: Momentum in cryptocurrencies
+    idea: >-
+      Cryptocurrency returns show time-series momentum at horizons of days to
+      weeks, stronger than in most other assets.
+    firm_version: >-
+      Long when the past one to four weeks' return is positive; daily bars.
+    pitfalls: >-
+      Most of the published evidence is from early, less efficient years;
+      expect a weaker effect now. Crashes are fast: test the drawdowns.
+    references:
+      - Liu, Tsyvinski (2021), "Risks and Returns of Cryptocurrency", Review of Financial Studies 34(6).
+    testable: true
+
+  - id: cross_sectional_momentum
+    family: momentum
+    name: Cross-sectional momentum
+    idea: >-
+      Assets that did best over the last months keep beating those that did
+      worst, over the next months.
+    firm_version: Not yet (it ranks many assets at once).
+    pitfalls: Crashes after market rebounds; turnover.
+    references:
+      - Jegadeesh, Titman (1993), "Returns to Buying Winners and Selling Losers", Journal of Finance 48(1).
+    testable: false
+    why_not: a strategy reads one series; ranking needs several (TODO "multi-series view")
+
+  - id: short_term_reversal
+    family: mean_reversion
+    name: Short-term mean reversion
+    idea: >-
+      After an unusually large move over a few bars, prices partly retrace,
+      often because liquidity providers are paid for absorbing the flow.
+    firm_version: >-
+      Long after a close far below a short moving average (in units of recent
+      volatility), flat when it returns to the average or after a time stop.
+    pitfalls: >-
+      The edge per trade is small, so costs decide it: check it with costs
+      doubled. In trends, "cheap" keeps getting cheaper: a time stop helps.
+    references:
+      - Poterba, Summers (1988), "Mean reversion in stock prices", Journal of Financial Economics 22(1).
+      - Lo, MacKinlay (1990), "When Are Contrarian Profits Due to Stock Market Overreaction?", Review of Financial Studies 3(2).
+      - 'Chan (2013), "Algorithmic Trading: Winning Strategies and Their Rationale", Wiley.'
+    testable: true
+
+  - id: pairs_trading
+    family: pairs_stat_arb
+    name: Pairs trading and statistical arbitrage
+    idea: >-
+      Two closely related prices drift apart and come back; trade the spread
+      when it is unusually wide.
+    firm_version: Not yet.
+    pitfalls: Relationships break; it needs shorting and two series.
+    references:
+      - Gatev, Goetzmann, Rouwenhorst (2006), "Pairs Trading - Performance of a Relative-Value Arbitrage Rule", Review of Financial Studies 19(3).
+      - Avellaneda, Lee (2010), "Statistical arbitrage in the US equities market", Quantitative Finance 10(7).
+    testable: false
+    why_not: needs two series and a short leg; strategies are long-only on one series
+
+  - id: volatility_managed
+    family: volatility_regime
+    name: Volatility-managed exposure
+    idea: >-
+      Volatility clusters and is not rewarded one for one, so holding less
+      when recent volatility is high improves risk-adjusted returns.
+    firm_version: >-
+      Hold target_vol / realised_vol of the asset (capped at 1, long-only),
+      with realised volatility over a trailing window; rebalance only when the
+      target moves by more than a band, to save costs.
+    pitfalls: >-
+      The improvement is mostly in Sharpe, not total return; costs of frequent
+      resizing; the lookback of the volatility estimate.
+    references:
+      - Moreira, Muir (2017), "Volatility-Managed Portfolios", Journal of Finance 72(4).
+      - Harvey, Hoyle, Korgaonkar, Rattray, Sargaison, Van Hemert (2018), "The Impact of Volatility Targeting", Journal of Portfolio Management 45(1).
+    testable: true
+
+  - id: regime_filter
+    family: volatility_regime
+    name: Regime filters
+    idea: >-
+      Many strategies work in one market state and lose in another (trending
+      or ranging, calm or turbulent); a simple state variable can switch them.
+    firm_version: >-
+      A base rule (e.g. trend) that is active only while a slow state
+      variable (long moving average slope, volatility percentile) says so.
+    pitfalls: >-
+      Every filter is another parameter and another chance to overfit; one
+      slow filter at most.
+    references:
+      - 'Chan (2013), "Algorithmic Trading: Winning Strategies and Their Rationale", Wiley.'
+    testable: true
+
+  - id: carry
+    family: carry
+    name: Carry
+    idea: >-
+      Assets whose expected return is high if prices don't move (yield,
+      funding, roll) tend to earn it on average.
+    firm_version: >-
+      Not yet as a carry trade (needs funding or futures data). A long-only
+      timing proxy is possible only once funding rates are in the data plane.
+    pitfalls: Crash risk when carry unwinds.
+    references:
+      - Koijen, Moskowitz, Pedersen, Vrugt (2018), "Carry", Journal of Financial Economics 127(2).
+      - Schmeling, Schrimpf, Todorov (2023), "Crypto carry", BIS Working Papers 1087.
+    testable: false
+    why_not: no funding-rate or futures series in the data plane yet
+
+  - id: cross_exchange_basis
+    family: basis
+    name: Cross-exchange prices and basis
+    idea: >-
+      The same coin can trade at different prices on different exchanges or
+      against its future; the gap closes when capital can move.
+    firm_version: Not yet.
+    pitfalls: Transfer frictions, counterparty risk, capital controls.
+    references:
+      - Makarov, Schoar (2020), "Trading and arbitrage in cryptocurrency markets", Journal of Financial Economics 135(2).
+    testable: false
+    why_not: needs two venues at once and positions on both
+
+  - id: volume_order_flow
+    family: order_flow
+    name: Order flow and volume
+    idea: >-
+      Persistent buying or selling pressure moves prices; unusual volume with
+      a move says more than the move alone.
+    firm_version: >-
+      Bar-level proxies only: a move on volume well above its recent average,
+      kept only while volume stays high. Real order-book flow is out of reach.
+    pitfalls: >-
+      Bar volume is a weak proxy; reported crypto volume can be inflated on
+      some venues. Order-book signals decay in seconds: not for bar strategies.
+    references:
+      - Kyle (1985), "Continuous Auctions and Insider Trading", Econometrica 53(6).
+      - Cont, Kukanov, Stoikov (2014), "The Price Impact of Order Book Events", Journal of Financial Econometrics 12(1).
+    testable: true
+
+  - id: intraday_seasonality
+    family: seasonality
+    name: Intraday and weekly seasonality
+    idea: >-
+      Returns at the same time of day (or day of week) are correlated across
+      days, from recurring flows such as rebalancing and funding times.
+    firm_version: >-
+      On hourly bars: long only during the hours (or days) the hypothesis
+      names in advance, with the reason written before any backtest.
+    pitfalls: >-
+      Searching many hours is data mining: name the window and its reason
+      first. Costs of entering and leaving every day.
+    references:
+      - Heston, Korajczyk, Sadka (2010), "Intraday Patterns in the Cross-section of Stock Returns", Journal of Finance 65(4).
+    testable: true
+
+  - id: research_hygiene
+    family: other
+    name: Research hygiene (every family)
+    idea: >-
+      The more variants are tried, the higher the best backtest looks by luck
+      alone; a strategy should be few, plain rules with a reason written first.
+    firm_version: >-
+      Few backtests, the brief's defaults first, round parameters. The
+      verifier deflates the Sharpe ratio for every trial the firm has run.
+    pitfalls: Tuning on the whole history; many filters; trusting one window.
+    references:
+      - Bailey, López de Prado (2014), "The Deflated Sharpe Ratio", Journal of Portfolio Management 40(5).
+      - Harvey, Liu, Zhu (2016), "... and the Cross-Section of Expected Returns", Review of Financial Studies 29(1).
+      - López de Prado (2018), "Advances in Financial Machine Learning", Wiley.
+    testable: true
+
+out_of_scope:
+  - family: market_making
+    why: the paper simulator can't model queue position or adverse selection honestly
+  - family: high_frequency
+    why: the firm decides on closed bars; latency and the order book are out of reach

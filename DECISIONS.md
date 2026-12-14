@@ -1697,3 +1697,22 @@ the series is part of the idea (a daily trend versus an intraday effect).
 **Rejected.** Every series (trials, openings); a series chosen by backtest
 (selection on results); the most bars across timeframes (always the finest
 timeframe, whatever the idea).
+
+## 2026-12-14 — Methods library: a public YAML of cards, full-text search, in the prompt
+
+**Context.** Plan M5: researchers should work from published methods
+(SPEC "Research floor": methods, not answers; out-of-scope families listed).
+
+**Decision.** `src/firm/research/methods.yaml`, in the repo because it is
+generic and public: one card per method (family, idea, how the firm can test
+it long-only on one series, pitfalls, references), untestable methods kept
+with the reason, and the out-of-scope families. A deterministic word-overlap
+search puts the top three testable cards for the brief into the hypothesis
+prompt; `firm research methods` shows them to the owner. The first cards were
+written by Claude Code from well-known publications; the owner reviews any
+addition.
+
+**Rejected.** Embeddings or a vector store (a new dependency for a dozen
+cards); letting the researcher browse the web (rule 11: web content stays with
+the sandboxed scout and the senior quant); keeping it in the private store
+(nothing in it is private).

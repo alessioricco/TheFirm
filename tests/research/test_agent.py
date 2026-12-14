@@ -360,3 +360,12 @@ def test_a_dossier_from_before_series_were_chosen_locks_one_before_its_next_step
     notes = [n.text for n in store.get(did).notes if n.text.startswith("series ")]
     assert len(notes) == 1 and "locked late" in notes[0]
     assert desk.submitted[0][2]["instrument"] == "BTC-USD"
+
+
+def test_the_hypothesis_prompt_offers_published_methods_matching_the_brief(tmp_path) -> None:
+    model = FakeModel([HYPOTHESIS])
+    manager, _store, _desk, _did = floor(tmp_path, model, FakeCerto([]))
+    run(manager, ModelResearcher(), ticks=1)
+    prompt = model.prompts[0]
+    assert "Published methods that may fit" in prompt
+    assert "trend" in prompt.lower() and "References:" in prompt

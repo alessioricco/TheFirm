@@ -164,6 +164,30 @@ def cmd_brief(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_methods(args: argparse.Namespace) -> int:
+    """The methods library: every card, or those matching a query."""
+    from firm.research.methods import load_library, search
+
+    lib = load_library()
+    cards = (
+        search(args.query, k=args.limit, testable_only=not args.all)
+        if args.query
+        else [c for c in lib.methods if args.all or c.testable]
+    )
+    if not cards:
+        print("no method matches")
+    for c in cards:
+        print(f"{c.id}  [{c.family}]  {c.name}" + ("" if c.testable else "  (not testable yet)"))
+        print(f"    idea: {c.idea}")
+        print(f"    for the firm: {c.firm_version}" if c.testable else f"    why not: {c.why_not}")
+        print(f"    pitfalls: {c.pitfalls}")
+        for r in c.references:
+            print(f"    - {r}")
+    if not args.query:
+        print("out of scope: " + "; ".join(f"{o.family} ({o.why})" for o in lib.out_of_scope))
+    return 0
+
+
 def cmd_floor(args: argparse.Namespace) -> int:
     """Run the research floor until no dossier is left to run (or keep waiting)."""
     import asyncio
@@ -299,6 +323,11 @@ def add_research_parser(sub: argparse._SubParsersAction) -> None:  # type: ignor
         help="also research on synthetic data (scratch demos; such verdicts never deploy)",
     )
     fl.set_defaults(func=cmd_floor)
+    me = rs.add_parser("methods", help="the methods library: published method families")
+    me.add_argument("query", nargs="?", help="words to search for (default: every card)")
+    me.add_argument("--all", action="store_true", help="also the cards not testable yet")
+    me.add_argument("--limit", type=int, default=5, help="cards for a query (default 5)")
+    me.set_defaults(func=cmd_methods)
 
     for cmd in (st, ls, sh, pa, re_, rd, cl, br, fl):
         common(cmd)
