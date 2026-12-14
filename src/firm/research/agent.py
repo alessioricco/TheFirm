@@ -18,6 +18,9 @@ code, trials, notes), so a restart picks up where it stopped.
    more trials and another hidden period opened.
 2. **Code** (Certo, sandboxed, local model): a strategy file that follows the
    firm's contract, with its own tests; Certo's verdict is about the code.
+   The task carries the contract, the hypothesis and the brief's title and
+   rules only (`code_brief`): short tasks keep the local model making tool
+   calls.
    The bytes go to the private store. A failed attempt is noted; after
    `code_attempts` the researcher gives up.
 3. **Research backtests** (counted trials, research view only), few on
@@ -51,6 +54,8 @@ STRATEGY_FILE = "strategy.py"
 TRIAL_NOTE = "trial "  # notes starting with this hold one backtest's JSON
 CODE_FAILED_NOTE = "code attempt failed: "
 HYPOTHESIS_FAILED_NOTE = "hypothesis answer unreadable: "
+HYPOTHESIS_IN_TASK = 1200  # characters of the hypothesis in a Certo task
+BRIEF_IN_TASK = 3000  # characters of a brief without a rules paragraph
 SERIES_NOTE = "series "  # the locked series: JSON {instrument, tf, dataset_version, venue}
 
 CONTRACT = f"""\
@@ -130,6 +135,19 @@ def default_params(code: bytes) -> dict[str, int | float] | None:
                     return None
                 return _clean_params(value)
     return None
+
+
+def code_brief(brief: str) -> str:
+    """What Certo needs from the brief to write the code: its title and its
+    rules (with the parameter defaults). A brief without a "Rules to test:"
+    paragraph is sent whole, capped. The rationale, sources and cost notes
+    stay out: a long task made the local model stop making tool calls
+    (2026-12-14: no file written in two attempts)."""
+    paragraphs = [p.strip() for p in brief.split("\n\n") if p.strip()]
+    rules = [p for p in paragraphs if p.startswith("Rules to test:")]
+    if rules and paragraphs:
+        return f"Brief: {paragraphs[0]}\n{rules[0]}"
+    return f"Brief: {brief[:BRIEF_IN_TASK]}"
 
 
 def _methods(brief: str) -> str:
@@ -242,9 +260,10 @@ class ModelResearcher:
             raise GiveUp(f"no working strategy code after {failed} Certo tasks")
         where = self._where(tools)
         task = (
-            f"{CONTRACT}\nThe strategy tests this hypothesis: {d.hypothesis}\n"
-            f"Why: {d.rationale}\nIt trades {where['instrument']} on "
-            f"{where['tf']} bars.\nBrief: {d.brief}\n"
+            f"{CONTRACT}\nThe strategy tests this hypothesis: "
+            f"{(d.hypothesis or '')[:HYPOTHESIS_IN_TASK]}\n"
+            f"It trades {where['instrument']} on {where['tf']} bars.\n"
+            f"{code_brief(d.brief)}\n"
             "Use the brief's rules, and its parameter defaults as `default_params` "
             "(numbers only: a list of values becomes one parameter each)."
         )

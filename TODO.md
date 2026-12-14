@@ -478,6 +478,11 @@ researcher agent, M5 methods library, M6 promotion gate).
         firm checkout (`uv sync --extra dev`), restricted key and alias; live
         check verified (Certo on the DGX wrote and tested a project for the
         Mac's floor). The Mac's settings point the floor there (`FIRM_CERTO_SSH`).
+  - [x] Certo task shortened to the brief's rules (2026-12-14): the
+        drop-reversal dossier closed with no file written (long task, the model
+        stopped calling tools); no trial spent.
+  - [ ] Owner: re-run the drop-reversal brief after the short-task PR merges
+        (a new dossier with the same brief; its approval stands).
   - [ ] Moving the whole floor to the DGX (ledger, trial count, OOS vault):
         a later, separate plan.
   - [x] Research model: qwen4 (`qwen4:35b-a3b-q4_K_M`) beat `qwen3.8:27b` on
