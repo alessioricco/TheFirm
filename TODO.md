@@ -485,8 +485,16 @@ researcher agent, M5 methods library, M6 promotion gate).
         `reasoning_effort: minimal` (Ollama `think: false`), out-of-time runs
         resumed up to twice, three code attempts per dossier; generic task
         verified twice and checked independently.
-  - [ ] Owner: re-run the drop-reversal brief after the short-task PR merges
-        (a new dossier with the same brief; its approval stands).
+  - [x] Verifier: buy-and-hold check (2026-12-14, owner): a long-only
+        strategy must beat holding the instrument (net Sharpe, same bars, size
+        and costs); `benchmark.min_excess_sharpe` 0.0 in `config/verify`.
+  - [ ] A re-run of an approved proposal (`firm research start` with its
+        brief) isn't linked to the proposal, so the senior quant's outcome
+        list misses its verdict (added by hand to the pack on 2026-12-14):
+        add `firm research proposals rerun ID`, a new dossier linked to the
+        same proposal.
+  - [x] Drop-reversal brief re-run (2026-12-14): code verified, verdict FAIL
+        (results in private/TODO.md).
   - [ ] Moving the whole floor to the DGX (ledger, trial count, OOS vault):
         a later, separate plan.
   - [x] Research model: qwen4 (`qwen4:35b-a3b-q4_K_M`) beat `qwen3.8:27b` on
