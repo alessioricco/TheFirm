@@ -488,6 +488,34 @@ record its stop still shows as "running (last start has no stop)".
 uv run firm paper status
 ```
 
+### firm paper serve
+
+Runs every strategy the promotion gate put in paper and the owner didn't
+veto (`firm paper promotions`), each from its own book: opened once at its
+allocation and rebuilt from its own fills on a restart. It re-reads the
+promotions every `--poll-seconds`: a new one starts (its first decision is at
+its next bar close; refused, with why, if strategy allocations would exceed
+the market's `paper_allocation_pct`); a vetoed one sells at the next open and
+stops once flat; one that fails is stopped and the others keep trading. One
+risk desk sees every book together. The desks run in-process, not on the
+bus, while a single `firm paper run` (H) uses the bus; H's holdings are
+outside this service's risk desk until H is retired. Logs to
+`<state>/logs/paper-serve-<market>.log`.
+
+| Option | Meaning |
+| --- | --- |
+| `--market` | market profile, e.g. `crypto` |
+| `--lookback` | bars of history per strategy (default 200) |
+| `--hours` | stop after this long (default: until Ctrl-C) |
+| `--poll-seconds` | how often it re-reads the promotions (default 60) |
+| `--no-notify` | no alerts to the owner |
+| `--jurisdiction`, `--config`, `--root`, `--state-root` | as for `firm paper run` |
+
+```bash
+caffeinate -is uv run firm paper serve --market crypto
+tail -f state/logs/paper-serve-crypto.log
+```
+
 ### firm paper promote
 
 Runs the promotion gate (SPEC "Research floor" step 5) on a passing verdict;
@@ -498,8 +526,8 @@ in paper, and its returns' correlation with every strategy in paper must be
 known and at most `max_correlation` (`config/research.yaml`). Promoted, it
 gets `paper_allocation_pct` of paper capital; otherwise it is held, with
 why. Every decision is a PROMOTION event in the ledger and goes to the
-owner's Telegram when it is set up. (Starting its paper run is still by
-hand, `firm paper run`, until the paper service hosts several strategies.)
+owner's Telegram when it is set up. A running `firm paper serve` starts it
+at its next bar close.
 
 | Option | Meaning |
 | --- | --- |

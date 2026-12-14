@@ -520,9 +520,23 @@ researcher agent, M5 methods library, M6 promotion gate).
     - [x] 3b (2026-12-14): `MarketAccount` can be a book (verdict,
           allocation): holdings tagged, `book_equity_gbp`, P&L against its
           own allocation, unallocated capital counts books.
-    - [ ] 3c: the service process (shared desks and feeds, one worker per
-          book, start at next close, sell on veto, isolation).
-  - [ ] Step 4: docs, scratch live check with two deployments, owner's go.
+    - [x] 3c (2026-12-14): `firm paper serve` (`control/paper_service.py`):
+          `Supervisor` (start, allocation cap per market, retire on veto then
+          stop when flat, isolation, refusals reported once) and the live
+          builder (desks in-process, FX shared, a book, simulator, worker,
+          bars and trade stream per deployment); worker `retire()` / `done()`
+          and an optional book.
+  - [x] Step 4 (2026-12-14): live check on a scratch copy of the state with
+        one deployment (the only passing verdict, promoted in the scratch
+        ledger): book opened at 10% (1,288.24 USD), feeds live, clean stop;
+        restart reused the book; a veto retired and stopped it. Two at once
+        waits for a second passing verdict.
+  - [ ] Owner: start `firm paper serve --market crypto` on the real state
+        (idle until a promotion; detached like H).
+  - [ ] Service follow-ups: the desks on the bus once H is retired (in-process
+        now, so H's bus risk desk isn't contended); one trade stream per
+        instrument shared by deployments (one per deployment now); a failed
+        deployment restarts only with the service.
 - [ ] Gate follow-ups: retire/demote a paper strategy (drift, SPEC); a held
       verdict is re-checked only by `firm paper promote`; strategies running
       in paper before the gate (H) aren't in its count.
