@@ -67,7 +67,16 @@ class Desk:
         return ("v-xxxxxxxxxxxxxxxx", "c-xxxxxxxxxxxxxxxx", "pass")
 
 
-def floor(tmp_path, model, certo, *, datasets=True, trials=50):
+def floor(
+    tmp_path,
+    model,
+    certo,
+    *,
+    datasets=True,
+    trials=50,
+    instruments=("BTC-USD",),
+    timeframes=("1d",),
+):
     desk = Desk()
     cfg = load_research_config(REPO / "config")
     store = DossierStore(tmp_path, sink=CollectingSink())
@@ -83,10 +92,19 @@ def floor(tmp_path, model, certo, *, datasets=True, trials=50):
         monotonic=lambda: float(next(ticks)),
         think=model,
         coder=certo,
-        datasets=(lambda i, tf: [("ds-xxxxxxxxxxxx", "kraken", 4000)]) if datasets else None,
+        datasets=(
+            datasets
+            if callable(datasets)
+            else (lambda i, tf: [("ds-xxxxxxxxxxxx", "kraken", 4000)])
+            if datasets
+            else None
+        ),
     )
     d = manager.start(
-        brief="trend on BTC", market="crypto", instruments=["BTC-USD"], timeframes=["1d"]
+        brief="trend on BTC",
+        market="crypto",
+        instruments=list(instruments),
+        timeframes=list(timeframes),
     )
     return manager, store, desk, d.dossier_id
 
@@ -255,3 +273,99 @@ def test_the_trial_budget_caps_the_search(tmp_path) -> None:
     assert desk.trials == 2 and len(store.get(did).trial_ids) == 2
     # defaults (1.0), then fast=5 (0.5): the defaults are submitted
     assert desk.submitted[0][1] == {"fast": 10, "slow": 40}
+
+
+# ------------------------------------------------------------ which series
+
+
+def _some_data(instrument, tf):
+    """BTC daily and ETH daily and 4h have data; BTC 4h has none."""
+    return {
+        ("BTC-USD", "1d"): [("ds-btc1d000000", "coinbase", 4100), ("ds-old00000000", "kraken", 9)],
+        ("ETH-USD", "1d"): [("ds-eth1d000000", "coinbase", 3000)],
+        ("ETH-USD", "4h"): [("ds-eth4h000000", "binance", 15000)],
+    }.get((instrument, tf), [])
+
+
+def _wide_floor(tmp_path, model, certo, datasets=_some_data):
+    return floor(
+        tmp_path,
+        model,
+        certo,
+        datasets=datasets,
+        instruments=("BTC-USD", "ETH-USD"),
+        timeframes=("1d", "4h"),
+    )
+
+
+def test_the_model_chooses_one_series_of_the_brief_and_everything_uses_it(tmp_path) -> None:
+    hypothesis = json.dumps({"hypothesis": "h", "rationale": "r", "series": "ETH-USD 4h"})
+    model = FakeModel([hypothesis, *PARAMS])
+    certo = FakeCerto([CodeResult("verified", True, CODE)])
+    manager, store, desk, did = _wide_floor(tmp_path, model, certo)
+    run(manager, ModelResearcher(backtests=2))
+    # the model saw every series with data (and only those), with its best dataset
+    prompt = model.prompts[0]
+    for line in ("BTC-USD 1d: 4100 bars (coinbase)", "ETH-USD 1d", "ETH-USD 4h: 15000 bars"):
+        assert line in prompt
+    assert "BTC-USD 4h" not in prompt
+    assert "trades ETH-USD on 4h bars" in certo.tasks[0]
+    ((_cls, _params, where),) = desk.submitted
+    assert where == {
+        "market": "crypto",
+        "dataset_version": "ds-eth4h000000",
+        "venue": "binance",
+        "instrument": "ETH-USD",
+        "tf": "4h",
+    }
+    notes = [n.text for n in store.get(did).notes if n.text.startswith("series ")]
+    assert len(notes) == 1 and "chosen by the model" in notes[0]
+
+
+@pytest.mark.parametrize("answer", ["BTC-USD 4h", "DOGE-USD 1d", 7, None])
+def test_an_unusable_choice_falls_back_to_the_first_series_with_data(tmp_path, answer) -> None:
+    hypothesis = json.dumps({"hypothesis": "h", "rationale": "r", "series": answer})
+    model = FakeModel([hypothesis])
+    certo = FakeCerto([CodeResult("verified", True, CODE)])
+    manager, store, desk, did = _wide_floor(tmp_path, model, certo)
+    run(manager, ModelResearcher())
+    ((_cls, _params, where),) = desk.submitted
+    assert (where["instrument"], where["tf"], where["dataset_version"]) == (
+        "BTC-USD",
+        "1d",
+        "ds-btc1d000000",
+    )
+    notes = [n.text for n in store.get(did).notes if n.text.startswith("series ")]
+    assert len(notes) == 1 and '"why": "default"' in notes[0]
+
+
+def test_no_series_of_the_brief_with_data_means_no_work(tmp_path) -> None:
+    model = FakeModel([HYPOTHESIS])
+    certo = FakeCerto([])
+    manager, store, _desk, did = _wide_floor(tmp_path, model, certo, datasets=lambda i, tf: [])
+    run(manager, ModelResearcher())
+    d = store.get(did)
+    assert d.stage is Stage.CLOSED and "BTC-USD 1d, BTC-USD 4h" in d.closed_reason
+    assert model.prompts == [] and certo.tasks == []
+
+
+def test_a_dossier_from_before_series_were_chosen_locks_one_before_its_next_step(
+    tmp_path,
+) -> None:
+    model = FakeModel([])
+    certo = FakeCerto([CodeResult("verified", True, CODE)])
+    manager, store, desk, did = _wide_floor(tmp_path, model, certo)
+    manager.tools(did).write_hypothesis("h", "r")  # as an older researcher left it
+    run(manager, ModelResearcher(backtests=1))
+    notes = [n.text for n in store.get(did).notes if n.text.startswith("series ")]
+    assert len(notes) == 1 and "locked late" in notes[0]
+    assert desk.submitted[0][2]["instrument"] == "BTC-USD"
+
+
+def test_the_hypothesis_prompt_offers_published_methods_matching_the_brief(tmp_path) -> None:
+    model = FakeModel([HYPOTHESIS])
+    manager, _store, _desk, _did = floor(tmp_path, model, FakeCerto([]))
+    run(manager, ModelResearcher(), ticks=1)
+    prompt = model.prompts[0]
+    assert "Published methods that may fit" in prompt
+    assert "trend" in prompt.lower() and "References:" in prompt

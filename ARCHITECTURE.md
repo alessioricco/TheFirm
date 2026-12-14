@@ -611,8 +611,25 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   restart knows them -> `submit_candidate` with the defaults, unless a
   variant's research Sharpe beats theirs by more than `margin` (then the
   best variant; without readable defaults, the best by Sharpe). Unreadable answers and failed code are noted and retried a
-  bounded number of times, then `GiveUp`. Dataset: the one with most rows
-  for the dossier's first instrument and timeframe.
+  bounded number of times, then `GiveUp`. Series (2026-12-14): `_menu` lists
+  every instrument x timeframe of the brief that a dataset holds, each with
+  its best dataset (`find_datasets`: clean versions first, i.e. every bar
+  file went through the data-quality rule; then most rows; then version
+  name). The model picks one in the hypothesis answer (`"series":
+  "<instrument> <tf>"`); an unusable pick falls back to the first. The choice
+  is a `series {json}` note, written once and read by every later step
+  (`_where`), so the dataset can't change mid-dossier; a dossier from before
+  this locks the first series at its next step ("locked late").
+- **Methods library** (`research/methods.py` + `methods.yaml`, plan M5,
+  2026-12-14): public, generic cards of published method families (family
+  from `proposals.FAMILIES`, idea, how the firm can test it, pitfalls,
+  references; `testable: false` cards say `why_not`), plus the out-of-scope
+  families (must equal `proposals.OUT_OF_SCOPE`). Strict loader, cached.
+  `search(query, k=3, testable_only=True)`: word overlap (lower case, 3+
+  letters, stop words out, crude singular), name/family matches x3, ties by
+  library order; deterministic. The researcher puts the top cards for the
+  brief in the hypothesis prompt (`agent._methods`). Gotcha: quote YAML
+  references that contain ": ".
 - **Brief proposals** (`research/proposals.py`): ideas from the senior
   quant (a Claude Code subagent, `.claude/agents/senior-quant.md`, with web
   tools only, outside the firm). `parse_proposal(yaml, markets=)` is strict

@@ -852,6 +852,25 @@ ones you approve into dossiers. Every change is an OWNER_COMMAND. The
 dashboard's Proposals panel does the same: read, approve, reject
 ([DASHBOARD.md](DASHBOARD.md#research)).
 
+### firm research methods
+
+The methods library: published method families with references, how the
+firm can test each one, and their pitfalls (methods, not answers). Without a
+query it lists every testable card and the families out of scope; with one,
+the best matches by full text. Researchers get the matching cards for their
+brief in the hypothesis prompt.
+
+| Option | Meaning |
+| --- | --- |
+| `query` | words to search for (default: every card) |
+| `--all` | also the cards not testable yet (and why) |
+| `--limit` | cards for a query (default 5) |
+
+```bash
+uv run firm research methods
+uv run firm research methods "volatility regime" --limit 2
+```
+
 ### firm research proposals import
 
 Checks proposal files strictly (unknown keys, an out-of-scope family such as
