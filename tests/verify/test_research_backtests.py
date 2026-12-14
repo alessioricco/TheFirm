@@ -61,7 +61,7 @@ def test_a_research_backtest_is_counted_before_its_result_is_returned(dataset, t
 
 
 def test_no_result_without_a_counted_trial(dataset, tmp_path, monkeypatch):
-    def broken(self, trial):
+    def broken(self, trial, returns=None):
         raise OSError("disk full")
 
     monkeypatch.setattr(TrialRegistry, "record", broken)
@@ -104,7 +104,11 @@ def test_a_later_verification_is_deflated_by_the_research_trials(dataset, tmp_pa
         return next(c for c in result.verdict.checks if c.name == "trial_count")
 
     a, s = trial_check(alone).metrics, trial_check(searched).metrics
-    assert a["n_trials"] == 1 and s["n_trials"] >= 31  # 30 research trials + the manual one
+    # every trial counted: 30 research trials + the manual one (firm rule 5)
+    assert a["n_trials_raw"] == 1 and s["n_trials_raw"] >= 31
+    # deflated as clusters of near-identical variants (effective trials), the
+    # search still raises the bar
+    assert 1 <= s["n_trials"] <= s["n_trials_raw"]
     assert s["expected_max_sharpe"] > a["expected_max_sharpe"]  # the bar is higher
     assert s["dsr"] <= a["dsr"]
 

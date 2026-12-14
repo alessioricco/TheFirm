@@ -31,8 +31,11 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Literal
 
+import numpy as np
+
 from firm.core.domain import LedgerEventType, TrialRecord
 from firm.core.events import NULL_SINK, EventSink
+from firm.verify.effective import ReturnSeries
 from firm.verify.stats import rescale_sharpe
 
 STATE_ROOT_ENV = "FIRM_STATE_ROOT"
@@ -98,6 +101,8 @@ class TrialRegistry:
     def __init__(self, root: Path, *, sink: EventSink = NULL_SINK) -> None:
         self.path = root / "trials.jsonl"
         self.alias_path = root / "trial_aliases.jsonl"
+        self.returns_path = root / "trial_returns.jsonl"
+        self.returns_dir = root / "trial_returns"
         self.sink = sink
 
     def _aliases(self) -> dict[str, str]:
@@ -113,8 +118,16 @@ class TrialRegistry:
             _append(self.alias_path, record)
             emit_trial_alias(self.sink, record)
 
-    def record(self, trial: TrialRecord) -> bool:
-        """Count a trial. Returns False if it was already counted."""
+    def record(self, trial: TrialRecord, returns: ReturnSeries | None = None) -> bool:
+        """Count a trial. Returns False if it was already counted.
+
+        `returns` (the trial's per-bar net returns) are kept for the effective
+        trial count (`firm.verify.effective`), written before the trial is
+        counted. A trial counted before returns were kept gets them the next
+        time the same backtest runs: its ID (code, parameters, bars) proves
+        it is the same trial."""
+        if returns is not None:
+            self.attach_returns(trial.trial_id, returns)
         if trial.trial_id in self.ids():
             return False
         record = trial.model_dump(mode="json")
@@ -124,6 +137,61 @@ class TrialRegistry:
 
     def all(self) -> list[TrialRecord]:
         return [TrialRecord.model_validate(r) for r in _read(self.path)]
+
+    def attach_returns(self, trial_id: str, returns: ReturnSeries) -> bool:
+        """Keep a trial's returns: a write-once file named by its hash, and one
+        index line per trial (append-only; the first one counts). Returns False
+        if the trial already has returns."""
+        if trial_id in {e["trial_id"] for e in _read(self.returns_path)}:
+            return False
+        body = json.dumps(
+            {
+                "close_ns": [int(x) for x in returns.close_ns],
+                "net": [float(x) for x in returns.net],
+                "periods_per_year": float(returns.periods_per_year),
+            },
+            sort_keys=True,
+        ).encode()
+        digest = hashlib.sha256(body).hexdigest()
+        check_state_version(self.returns_path.parent, create=True)
+        self.returns_dir.mkdir(parents=True, exist_ok=True)
+        path = self.returns_dir / f"{digest}.json"
+        if not path.is_file():
+            tmp = path.with_suffix(".tmp")
+            tmp.write_bytes(body)
+            tmp.replace(path)
+        _append(
+            self.returns_path,
+            {"trial_id": trial_id, "sha256": digest, "bars": len(returns.net)},
+        )
+        return True
+
+    def returns(self) -> tuple[dict[str, ReturnSeries], list[str]]:
+        """Stored returns by canonical trial ID, and the IDs whose file is
+        missing or doesn't match its recorded hash (left out: unlinked)."""
+        aliases = self._aliases()
+        out: dict[str, ReturnSeries] = {}
+        broken: list[str] = []
+        for e in _read(self.returns_path):
+            tid = resolve(aliases, e["trial_id"])
+            if tid in out:
+                continue
+            path = self.returns_dir / f"{e['sha256']}.json"
+            try:
+                body = path.read_bytes()
+            except OSError:
+                broken.append(tid)
+                continue
+            if hashlib.sha256(body).hexdigest() != e["sha256"]:
+                broken.append(tid)
+                continue
+            d = json.loads(body)
+            out[tid] = ReturnSeries(
+                close_ns=np.asarray(d["close_ns"], dtype=np.int64),
+                net=np.asarray(d["net"], dtype=float),
+                periods_per_year=d["periods_per_year"],
+            )
+        return out, sorted(set(broken) - set(out))
 
     def raw_ids(self) -> set[str]:
         return {r["trial_id"] for r in _read(self.path)}
@@ -155,6 +223,26 @@ class TrialRegistry:
                 unscaled += 1
                 continue
             out.append(rescale_sharpe(t.metrics["sharpe_per_bar"], frm, to_periods))
+        return out, unscaled
+
+    def scaled_sharpes_by_id(
+        self, to_periods: float, periods_of: Callable[[TrialRecord], float | None]
+    ) -> tuple[dict[str, float], int]:
+        """`scaled_sharpes`, keyed by canonical trial ID (the first record of an
+        ID counts, as in the count)."""
+        aliases = self._aliases()
+        out: dict[str, float] = {}
+        unscaled = 0
+        for t in self.all():
+            if "sharpe_per_bar" not in t.metrics:
+                continue
+            frm = t.metrics.get("periods_per_year") or periods_of(t)
+            if not frm:
+                unscaled += 1
+                continue
+            tid = resolve(aliases, t.trial_id)
+            if tid not in out:
+                out[tid] = rescale_sharpe(t.metrics["sharpe_per_bar"], frm, to_periods)
         return out, unscaled
 
 

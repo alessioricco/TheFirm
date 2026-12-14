@@ -42,6 +42,7 @@ from firm.core.timeframes import periods_per_year
 from firm.data.dataset import open_dataset
 from firm.data.quality import implausible_bars
 from firm.verify.backtest import metrics, run_backtest
+from firm.verify.effective import ReturnSeries
 from firm.verify.state import TrialRegistry
 from firm.verify.strategy import LoadedStrategy, load_strategy, private_root, sandbox_policy
 from firm.verify.verifier import bars_fingerprint, cost_bps, split_in_sample
@@ -159,7 +160,8 @@ class ResearchBacktester:
                 metrics={"sharpe_per_bar": per_bar, "periods_per_year": self._ppy},
                 dataset_version=self._dataset_version,
                 recorded_at=self.now,
-            )
+            ),
+            returns=ReturnSeries.from_backtest(bars, result.net, self._ppy),
         )
         return ResearchResult(
             trial_id=trial_id,

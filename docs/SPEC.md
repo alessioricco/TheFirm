@@ -374,7 +374,7 @@ The verifier runs a strategy against an exact dataset version and returns **pass
 1. **Lookahead truncation:** re-run with the data cut at many decision times; any changed past signal fails.
 2. **Cost realism:** must survive the real costs of the venue it trades on (published taker fee, half the spread, slippage), and not lose money with costs doubled.
 3. **Parameter sensitivity:** nudging each parameter up and down must not collapse the result.
-4. **Trial count:** the Sharpe ratio is deflated for the global number of trials (Bailey and López de Prado, 2014).
+4. **Trial count:** the Sharpe ratio is deflated for the global number of trials (Bailey and López de Prado, 2014). Every trial is counted; near-identical trials (returns correlated above a configured threshold) are deflated as one cluster, plus a charge for the search inside the largest cluster (López de Prado, 2019).
 5. **Hidden out-of-sample:** the last part of the window, opened only if checks 1–4 pass, once per strategy, instrument and timeframe. Each first opening counts as a trial, so trying a strategy on many instruments raises the bar.
 
 The backtest decides at a bar's close and fills at the next bar's open. The report is deterministic and its hash is the verdict ID: the same dataset version, candidate and global trial count give the same bytes. All thresholds live in `config/verify/` and are placeholders.

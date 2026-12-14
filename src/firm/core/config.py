@@ -297,9 +297,17 @@ class CostThresholds(FirmModel):
     stress_min_net_sharpe: float
 
 
+class EffectiveTrialsConfig(FirmModel):
+    """Near-identical trials deflated as one (the verifier's effective trial count)."""
+
+    correlation: float = Field(gt=0, lt=1)  # every pair in a cluster at least this
+    min_overlap_bars: int = Field(ge=30)  # fewer shared bars: the pair is unlinked
+
+
 class TrialThresholds(FirmModel):
     method: Literal["deflated_sharpe"]
     min_dsr: float = Field(gt=0, lt=1)
+    effective: EffectiveTrialsConfig | None = None  # None: every trial deflated as independent
 
 
 class DataQualityConfig(FirmModel):
