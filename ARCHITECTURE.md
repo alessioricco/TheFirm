@@ -718,6 +718,12 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   found by its SHA-256 among `<data root>/research/strategies/*/*-<sha12>.py`
   (then `examples`), the class by `research.agent.class_name` (regex, never
   imported). One instrument per deployment.
+- **Code sanity** (2026-12-14, `control/research.py` `code_sanity`): after a
+  verified Certo run, `ResearchSession.code` runs the strategy (sandboxed,
+  default params) on `SANITY_BARS` (3,000) synthetic bars of the dossier's
+  locked timeframe; a constant target or an exception returns
+  `CodeResult("sanity_failed", False, None, why)`, a failed attempt. No real
+  data, so no trial.
 - **Certo's effort and retries** (2026-12-14): `CertoServer.reasoning_effort`
   (set by `certo_server` from the research role's `reasoning_effort` in
   `config/models.yaml`) goes with every `run_task` and `run_resume`; "minimal"

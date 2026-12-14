@@ -27,6 +27,11 @@ def session(tmp_path, status, write=True):
         config_root=tmp_path, data_root=tmp_path, state_root=tmp_path, certo_minutes=5
     )
     s._certo = StubServer(tmp_path / "ws", status, write)
+
+    async def no_sanity(*_a):  # the stub code isn't a strategy; the sanity run has its own test
+        return None
+
+    s._sanity = no_sanity
     return s
 
 
@@ -99,3 +104,32 @@ def test_other_failures_are_not_resumed(tmp_path) -> None:
     s._certo = Resumable(tmp_path / "ws", ["inconclusive"])
     r = asyncio.run(s.code("d-001", "write it"))
     assert not r.passed and s._certo.resumed == []
+
+
+def test_a_verified_strategy_that_never_trades_is_refused_before_any_backtest(
+    tmp_path, monkeypatch
+) -> None:
+    import firm.control.research as research
+
+    s = session(
+        tmp_path, {"state": "finished", "verdict": "verified", "passed": True, "result": {}}
+    )
+
+    class Store:
+        def get(self, _id):
+            from types import SimpleNamespace
+
+            return SimpleNamespace(timeframes=["4h"], notes=[])
+
+    s.manager = type("M", (), {"store": Store()})()
+    del s._sanity  # the real one
+    seen = {}
+
+    def fake_sanity(path, cls, params, tf, **kw):
+        seen.update(cls=cls, tf=tf, sandbox=kw.get("force_sandbox", True))
+        return "its target never changes"
+
+    monkeypatch.setattr(research, "code_sanity", fake_sanity)
+    r = asyncio.run(s.code("d-001", "write it"))
+    assert not r.passed and r.code is None and r.verdict == "sanity_failed"
+    assert "never changes" in r.note and seen == {"cls": "S", "tf": "4h", "sandbox": True}

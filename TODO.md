@@ -485,6 +485,11 @@ researcher agent, M5 methods library, M6 promotion gate).
         `reasoning_effort: minimal` (Ollama `think: false`), out-of-time runs
         resumed up to twice, three code attempts per dossier; generic task
         verified twice and checked independently.
+  - [ ] Owner: re-run the drop-reversal brief after the short-task PR merges
+        (a new dossier with the same brief; its approval stands).
+  - [x] Code sanity run before the first counted backtest (2026-12-14): a
+        strategy whose target never changes on synthetic bars is a failed code
+        attempt (the turn-of-month code held all the time and cost 2 trials).
   - [x] Verifier: buy-and-hold check (2026-12-14, owner): a long-only
         strategy must beat holding the instrument (net Sharpe, same bars, size
         and costs); `benchmark.min_excess_sharpe` 0.0 in `config/verify`.
