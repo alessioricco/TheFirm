@@ -40,13 +40,18 @@ from firm.core.events import NULL_SINK, EventSink
 from firm.core.timeframes import periods_per_year
 from firm.sandbox.client import SandboxError
 from firm.verify.backtest import metrics
-from firm.verify.checks import costs, lookahead, oos, sensitivity, trials
+from firm.verify.checks import benchmark, costs, lookahead, oos, sensitivity, trials
 from firm.verify.context import VerifyContext
 from firm.verify.state import OosVault, TrialRegistry, oos_scope
 from firm.verify.strategy import Strategy
 
 EXIT_CODES = {VerdictOutcome.PASS: 0, VerdictOutcome.FAIL: 1, VerdictOutcome.UNVERIFIED: 2}
-IN_SAMPLE_CHECKS = (lookahead, costs, sensitivity, trials)
+IN_SAMPLE_CHECKS = (lookahead, costs, benchmark, sensitivity, trials)
+
+
+def in_sample_checks(config: VerifierConfig) -> tuple[Any, ...]:
+    """The in-sample checks this config runs (buy and hold only when configured)."""
+    return tuple(m for m in IN_SAMPLE_CHECKS if m is not benchmark or config.benchmark)
 
 
 def cost_bps(market: MarketProfile, fees: FeeSchedule) -> float:
@@ -182,11 +187,11 @@ def verify(
     sandbox_failed: str | None = None
     if data_issues:
         why = "data quality: the window has implausible bars; fix the data first"
-        for mod in (*IN_SAMPLE_CHECKS, oos):
+        for mod in (*in_sample_checks(config), oos):
             results.append(CheckResult(name=mod.NAME, status=CheckStatus.NOT_RUN, detail=why))
     elif split < config.min_bars:
         why = f"only {split} in-sample bars (min {config.min_bars}); nothing was judged"
-        for mod in (*IN_SAMPLE_CHECKS, oos):
+        for mod in (*in_sample_checks(config), oos):
             results.append(CheckResult(name=mod.NAME, status=CheckStatus.NOT_RUN, detail=why))
     else:
         try:
@@ -196,7 +201,7 @@ def verify(
             # judged, and the verdict can only be UNVERIFIED (see `sandbox_failed`).
             sandbox_failed = f"sandbox failed, nothing more was judged: {str(exc).splitlines()[0]}"
             done = {r.name for r in results}
-            for mod in (*IN_SAMPLE_CHECKS, oos):
+            for mod in (*in_sample_checks(config), oos):
                 if mod.NAME not in done:
                     results.append(
                         CheckResult(
@@ -286,7 +291,7 @@ def emit_verdict(sink: EventSink, body: dict[str, Any]) -> None:
 def _run_checks(ctx: VerifyContext, split: int, results: list[CheckResult]) -> None:
     """The in-sample checks, then the hidden out-of-sample one if they all passed.
     A check that raises fails, except a `SandboxError`, which the caller handles."""
-    for mod in IN_SAMPLE_CHECKS:
+    for mod in in_sample_checks(ctx.config):
         try:
             results.append(mod.run(ctx))
         except SandboxError:
