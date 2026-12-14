@@ -369,3 +369,26 @@ def test_the_hypothesis_prompt_offers_published_methods_matching_the_brief(tmp_p
     prompt = model.prompts[0]
     assert "Published methods that may fit" in prompt
     assert "trend" in prompt.lower() and "References:" in prompt
+
+
+def test_certo_gets_only_the_rules_of_a_long_brief() -> None:
+    from firm.research.agent import code_brief
+
+    brief = (
+        "Drop reversal [mean_reversion]\n\nHypothesis: h\n\nWhy the edge should exist: "
+        + "essay " * 500
+        + "\n\nRules to test: buy when z <= -k; k = 2.5\n\nData needed: 4h bars\n\n"
+        "Sources:\n- a paper (https://example.org, read 2026-12-14)"
+    )
+    sent = code_brief(brief)
+    assert sent == "Brief: Drop reversal [mean_reversion]\nRules to test: buy when z <= -k; k = 2.5"
+    assert code_brief("x" * 5000) == "Brief: " + "x" * 3000  # no rules paragraph: capped
+
+
+def test_the_certo_task_stays_short(tmp_path) -> None:
+    long_hypothesis = json.dumps({"hypothesis": "h" * 5000, "rationale": "r" * 5000})
+    certo = FakeCerto([CodeResult("verified", True, CODE)])
+    manager, _store, _desk, _did = floor(tmp_path, FakeModel([long_hypothesis]), certo)
+    run(manager, ModelResearcher(backtests=1))
+    assert "r" * 100 not in certo.tasks[0]  # the rationale stays out
+    assert len(certo.tasks[0]) < 4000

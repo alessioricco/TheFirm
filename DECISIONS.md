@@ -1760,3 +1760,21 @@ then is retired.
 refusing promotions on an instrument already traded (the risk desk already
 bounds the total); waiting for the owner to confirm each start (the SPEC's gate
 is automatic, with the veto after).
+
+## 2026-12-14 — Certo gets the brief's rules, not the whole brief
+
+**Context.** The drop-reversal dossier (the first brief from the second
+senior-quant round) closed without code: in two Certo tasks the local model
+(qwen4) changed no file, first spending its 20 minutes writing without a tool
+call, then writing tool calls as text. Its task was about 9,000 characters: the
+contract, the hypothesis, the rationale, and the whole brief with its essay on
+the edge, costs and sources.
+
+**Decision.** The Certo task carries the contract, the hypothesis (capped) and
+the brief's title and "Rules to test" paragraph only (`agent.code_brief`; a
+brief without that paragraph is sent capped). The rationale and sources stay
+in the dossier for the owner and the hypothesis step. For that dossier the
+task drops to about 3,300 characters. No trial was spent by the failure.
+
+**Rejected.** More code attempts (the same long task fails the same way);
+another model (qwen4 won the comparison on shorter tasks).
