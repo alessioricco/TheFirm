@@ -256,6 +256,12 @@ are int64 ns until the reader converts them; `as_of` must be timezone-aware.
   timeframe in the manifest, `session` alignment = exchange calendar, else
   24x7); unknown ones are left out of the variance, still counted in n, and
   reported (`trial_sharpes_unscaled`, plus `scale_periods_per_year`).
+- Buy and hold (2026-12-14, `checks/benchmark.py`, NAME `buy_and_hold`): with
+  a `benchmark` block in the verifier config, the in-sample net Sharpe must be
+  strictly above holding the instrument (all-1 targets through `run_backtest`,
+  same bars, sizing and costs) plus `min_excess_sharpe`. Runs after cost
+  realism; `verifier.in_sample_checks(config)` leaves it out when the block is
+  absent (older configs judge as before).
 - Effective trials (2026-12-13, `effective.py`): with `trials.effective` in
   the verifier config, the trial-count check clusters the trials by the
   correlation of their returns (`correlation_matrix`: same bar frequency,

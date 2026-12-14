@@ -1800,3 +1800,30 @@ counts as failed, and a dossier gets three code attempts instead of two
 
 **Rejected.** A longer time limit alone (the thinking runs used all of it);
 another model (qwen4 won the comparison).
+
+## 2026-12-14 — Verifier: a long-only strategy must beat buy and hold
+
+**Context.** The downside-momentum strategy (long BTC about 91% of the time,
+flat after big drops) passed cost realism and parameter sensitivity and failed
+only the trial count, yet holding BTC over the same bars had a higher Sharpe,
+a smaller drawdown and a larger return. The senior quant suggested a
+buy-and-hold comparison; the owner asked for it.
+
+**Decision.** A new in-sample check, `buy_and_hold`, after cost realism: the
+candidate's in-sample Sharpe net of costs must be strictly above that of
+holding the instrument over the same bars at the same size, paying the same
+cost to enter, plus `benchmark.min_excess_sharpe` (0.0, a placeholder like the
+other thresholds, in `config/verify/default.yaml`). Matching holding adds
+nothing, so it fails. Without the config block the check isn't run, so older
+configs judge as before. The report shows both Sharpes, drawdowns and returns.
+
+**Why Sharpe.** The firm compares candidates and sizes them by risk; a
+long-only, single-instrument rule whose risk-adjusted return is below holding
+is dominated by holding. Low-exposure strategies are judged the same way: if
+being out of the market most of the time doesn't pay better per unit of risk,
+holding is simpler.
+
+**Rejected.** Excess return without risk (rewards leverage-like exposure);
+an information ratio of the excess returns (noisier on the in-sample window,
+and harder to read next to the other checks); a margin above zero before
+there are real verdicts to calibrate it on.
