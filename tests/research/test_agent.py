@@ -402,3 +402,16 @@ def test_the_contract_tells_certo_where_the_time_is() -> None:
 
     assert "open_time" in CONTRACT and "close_time" in CONTRACT and "UTC" in CONTRACT
     assert "integer index" in CONTRACT
+
+
+def test_the_contract_lists_the_imports_the_sandbox_allows() -> None:
+    """The contract said "the standard library", but the sandbox allows a short
+    list: Certo's turn-of-month code imported calendar and was refused at load
+    (2026-12-14). The list comes from the sandbox's own policy."""
+    from firm.research.agent import CONTRACT
+    from firm.sandbox.policy import DEFAULT_IMPORTS
+
+    assert "standard library" not in CONTRACT
+    for module in DEFAULT_IMPORTS - {"__future__"}:
+        assert module in CONTRACT
+    assert "calendar" in CONTRACT  # named as refused

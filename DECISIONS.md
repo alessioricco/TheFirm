@@ -1858,3 +1858,22 @@ holding is simpler.
 an information ratio of the excess returns (noisier on the in-sample window,
 and harder to read next to the other checks); a margin above zero before
 there are real verdicts to calibrate it on.
+
+## 2026-12-14 — Sanity run: a strategy that fails to load is a failed attempt
+
+**Context.** The third turn-of-the-month dossier's code imported `calendar`,
+which the sandbox refuses. The sanity run caught exceptions from `signals()`
+only, so the load error escaped and failed the floor's tick; each retried tick
+asked Certo for the code again from the start, and the dossier closed on its
+token budget (10M) with no trial spent and no code kept. The contract told
+Certo it could import "the standard library", which wasn't true.
+
+**Decision.** A load failure (a disallowed import, a syntax error, no such
+class) is the code's fault: `code_sanity` returns it as the reason for a
+failed code attempt, like an exception in `signals()`. Failures of the
+sandbox itself still propagate. The contract now lists the allowed imports,
+taken from the sandbox's own policy, and names `calendar` as refused.
+
+**Rejected.** Allowing `calendar` (the allow-list is a security boundary;
+pandas timestamps cover every calendar rule); retrying a failed tick from the
+code step (a retried tick is for transient failures, and this one wasn't).

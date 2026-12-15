@@ -49,7 +49,9 @@ def code_sanity(
     and down; no real data, so no trial): a target that never changes (always
     long or always flat) means the rules were not implemented: a turn-of-month
     strategy that held all the time passed Certo's own tests and cost two
-    trials. A strategy that raises here is refused too. Runs in the sandbox."""
+    trials. A strategy that fails to load (a disallowed import) or raises here
+    is refused too: a failed code attempt, never a failed floor tick. Runs in
+    the sandbox."""
     from datetime import UTC
     from datetime import datetime as dt
 
@@ -72,14 +74,22 @@ def code_sanity(
         }
     )
     frame["close_time"] = frame["open_time"] + step
+    from firm.sandbox.client import SandboxError
+    from firm.verify.strategy import SandboxRequired
+
     policy = sandbox_policy(path, data_root=data_root, hidden=hidden, force=force_sandbox)
-    loaded = load_strategy(path, class_name, sandbox=policy, private_root=private_root(data_root))
+    try:
+        loaded = load_strategy(
+            path, class_name, sandbox=policy, private_root=private_root(data_root)
+        )
+    except (SandboxError, SandboxRequired):
+        raise  # the sandbox's failure or a refusal, not the code's
+    except Exception as exc:  # a disallowed import, a syntax error, no such class
+        return f"it failed to load: {type(exc).__name__}: {str(exc)[:200]}"
     try:
         p = dict(loaded.strategy.default_params) | dict(params)
         targets = loaded.strategy.signals(frame.copy(), p)
     except Exception as exc:  # its own failure, not the sandbox's (SandboxError propagates)
-        from firm.sandbox.client import SandboxError
-
         if isinstance(exc, SandboxError):
             raise
         return f"it raised on synthetic {tf} bars: {str(exc)[:200]}"
