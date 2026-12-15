@@ -492,6 +492,13 @@ researcher agent, M5 methods library, M6 promotion gate).
   - [x] Code sanity run before the first counted backtest (2026-12-14): a
         strategy whose target never changes on synthetic bars is a failed code
         attempt (the turn-of-month code held all the time and cost 2 trials).
+  - [x] Sanity run refuses code that fails to load (a disallowed import)
+        as a failed attempt; the contract lists the allowed imports (2026-12-14:
+        the third turn-of-month dossier spent its token budget on failed
+        ticks, 0 trials).
+  - [ ] A tick that fails the same way 3 times re-runs Certo each time: the
+        floor could close the dossier on a repeated non-transient error
+        instead of retrying it.
   - [x] Verifier: buy-and-hold check (2026-12-14, owner): a long-only
         strategy must beat holding the instrument (net Sharpe, same bars, size
         and costs); `benchmark.min_excess_sharpe` 0.0 in `config/verify`.

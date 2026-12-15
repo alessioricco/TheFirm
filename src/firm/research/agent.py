@@ -49,6 +49,7 @@ from typing import Any
 
 from firm.research.manager import BudgetSpent, GiveUp, ResearchTools
 from firm.research.methods import search
+from firm.sandbox.policy import DEFAULT_IMPORTS
 
 STRATEGY_FILE = "strategy.py"
 TRIAL_NOTE = "trial "  # notes starting with this hold one backtest's JSON
@@ -77,8 +78,9 @@ The contract (the backtester refuses anything else):
 - Causal: the value at row i may use rows 0..i only. Never shift by a
   negative amount, never use future rows, never centre a window.
 - Validate `params` and raise ValueError on nonsense values.
-- Import only the standard library, numpy and pandas. No network, no files,
-  no randomness without a fixed seed.
+- Import only these modules (the sandbox refuses any other, e.g. calendar,
+  time or os): {", ".join(sorted(DEFAULT_IMPORTS - {"__future__"}))}.
+  No network, no files, no randomness without a fixed seed.
 """
 
 
