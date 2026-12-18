@@ -202,3 +202,51 @@ def test_without_an_ssh_host_certo_runs_here(tmp_path, monkeypatch) -> None:
     )
     assert isinstance(server.host, LocalCertoHost)
     assert "ssh" not in server.command
+
+
+def test_the_floors_certo_names_the_fast_model_then_ollama(tmp_path, monkeypatch) -> None:
+    """Owner, 2026-12-18: both models come from the research role; the session
+    probes the fast server only where its address is known here."""
+    from firm.control.research import certo_server
+    from firm.core.config import load_models_config
+    from verify_helpers import REPO
+
+    role = load_models_config(REPO / "config").roles["research"]
+    s = tmp_path / "certo-mcp.env"
+    s.write_text("CERTO_LLM_BASE_URL=http://dgx.example:11434\nFIRM_CERTO_SSH=certo-dgx\n")
+    monkeypatch.setenv("FIRM_CERTO_SETTINGS", str(s))
+    monkeypatch.delenv("OPENAI_LOCAL_HOST", raising=False)
+    kw = dict(config_root=REPO / "config", data_root=tmp_path / "data", state_root=tmp_path / "st")
+    server = certo_server(**kw)
+    assert (server.primary.provider, server.primary.certo_name) == (
+        role.provider,
+        role.certo_model,
+    )
+    assert server.model == role.certo_model and server.reasoning_effort == role.reasoning_effort
+    assert server.fallback.for_task == f"ollama/{role.fallback.model}"
+    assert getattr(server, "probe", None) is None  # no address: nothing to probe
+    s.write_text(s.read_text() + "OPENAI_LOCAL_HOST=http://dgx.example:8001/v1\n")
+    assert certo_server(**kw).probe is not None
+
+
+def test_the_gateway_has_the_fast_server_only_where_its_address_is_set(
+    tmp_path, monkeypatch
+) -> None:
+    from firm.control.research import model_gateway
+    from firm.ledger.store import Ledger
+    from verify_helpers import REPO
+
+    s = tmp_path / "certo-mcp.env"
+    s.write_text("CERTO_LLM_BASE_URL=http://dgx.example:11434\n")
+    monkeypatch.setenv("FIRM_CERTO_SETTINGS", str(s))
+    monkeypatch.delenv("OLLAMA_HOST", raising=False)
+    monkeypatch.delenv("OPENAI_LOCAL_HOST", raising=False)
+    ledger = Ledger(tmp_path / "ledger.sqlite")
+    try:
+        assert set(model_gateway(REPO / "config", ledger).providers) == {"ollama"}
+        monkeypatch.setenv("OPENAI_LOCAL_HOST", "http://dgx.example:8001/v1")
+        gw = model_gateway(REPO / "config", ledger)
+        assert set(gw.providers) == {"ollama", "openai_local"}
+        assert gw.providers["openai_local"].reasoning_effort == "none"
+    finally:
+        ledger.close()

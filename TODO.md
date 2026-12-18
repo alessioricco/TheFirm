@@ -492,6 +492,14 @@ researcher agent, M5 methods library, M6 promotion gate).
   - [x] Code sanity run before the first counted backtest (2026-12-14): a
         strategy whose target never changes on synthetic bars is a failed code
         attempt (the turn-of-month code held all the time and cost 2 trials).
+  - [x] Research model on the DGX's fast OpenAI-compatible server, Ollama
+        as the fallback (owner, 2026-12-18; docs/CERTO.md section 5): probe,
+        retry on a model failure, gateway fallback, extra sandbox port.
+  - [ ] Owner, on the DGX: `git pull` the firm checkout; add the
+        `qwen4-turing-fast` entries to `~/.config/certo/models_list.yaml` and
+        `models.yaml`, and `FIRM_CERTO_EXTRA_MODEL_URLS` to its
+        `private/certo-mcp.env` (docs/CERTO.md section 5). Until then every
+        Certo task falls back to Ollama.
   - [x] Sanity run refuses code that fails to load (a disallowed import)
         as a failed attempt; the contract lists the allowed imports (2026-12-14:
         the third turn-of-month dossier spent its token budget on failed

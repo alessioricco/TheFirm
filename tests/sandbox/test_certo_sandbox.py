@@ -51,6 +51,31 @@ def test_the_profile_opens_only_the_model_port(tmp_path) -> None:
     assert "(deny network*)" in profile
 
 
+def test_a_second_model_server_opens_its_port_too(tmp_path) -> None:
+    """The fast server next to Ollama (owner, 2026-12-18): one more port, no more."""
+    b = box(tmp_path, extra_models=(("127.0.0.1", 8001),))
+    profile = seatbelt_profile(b, home=tmp_path / "home")
+    remote = [line for line in profile.splitlines() if "remote ip" in line]
+    assert remote == [
+        '(allow network-outbound (remote ip "*:11434"))',
+        '(allow network-outbound (remote ip "*:8001"))',
+    ]
+
+
+def test_extra_model_urls_come_from_one_explicit_setting(tmp_path) -> None:
+    from firm.sandbox.certo import extra_model_servers
+
+    assert extra_model_servers({}) == ()
+    urls = "http://127.0.0.1:8001/v1, http://10.0.0.5:9000"
+    assert extra_model_servers({"FIRM_CERTO_EXTRA_MODEL_URLS": urls}) == (
+        ("127.0.0.1", 8001),
+        ("10.0.0.5", 9000),
+    )
+    for bad in ("http://127.0.0.1/v1", "not a url", "https://api.example.com"):
+        with pytest.raises(ValueError, match="FIRM_CERTO_EXTRA_MODEL_URLS"):
+            extra_model_servers({"FIRM_CERTO_EXTRA_MODEL_URLS": bad})
+
+
 def test_the_profile_writes_only_the_workspace_and_hides_home_and_repo(tmp_path) -> None:
     home = os.path.realpath(tmp_path / "home")
     profile = seatbelt_profile(box(tmp_path), home=tmp_path / "home")
@@ -115,6 +140,16 @@ def test_on_linux_certo_starts_behind_the_relays(tmp_path, monkeypatch) -> None:
         assert argv[:3] == [sys.executable, "-m", "firm.sandbox.certo"]
         assert argv[-2:] == ["--", "scripts/certo-mcp"]
         assert json.loads(Path(argv[3]).read_text())["model_port"] == 11434
+        b2 = box(tmp_path, tmp=short, extra_models=(("127.0.0.1", 8001),))
+        spec = json.loads(Path(certo_command(b2, ["scripts/certo-mcp"])[3]).read_text())
+        assert spec["extra_models"] == [["127.0.0.1", 8001]]
+        from firm.sandbox.certo import _box_from_json, inside_relays
+
+        assert _box_from_json(json.dumps(spec)) == b2
+        chain = inside_relays(b2, ["scripts/certo-mcp"])
+        listens = [chain[i + 1] for i, w in enumerate(chain) if w == "--listen"]
+        assert listens == ["tcp:127.0.0.1:11434", "tcp:127.0.0.1:8001"]
+        assert chain[-2:] == ["--", "scripts/certo-mcp"]
         with pytest.raises(CertoSandboxError, match="too long"):
             certo_command(box(tmp_path, tmp=tmp_path / ("x" * 120)), ["scripts/certo-mcp"])
     finally:

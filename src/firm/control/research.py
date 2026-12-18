@@ -26,6 +26,7 @@ from firm.core.domain import LedgerEventType
 from firm.core.events import NULL_SINK, EventSink
 from firm.ledger.spend import dossier_model_usage
 from firm.ledger.store import Ledger
+from firm.models.certo import CertoError, model_failed
 from firm.research.manager import Backtest, ModelUsage, Verify
 from firm.verify.research import ResearchBacktester
 from firm.verify.runner import verify_strategy_file
@@ -307,7 +308,7 @@ def certo_server(
 
     from firm.control.certo_host import LocalCertoHost, SshCertoHost, certo_launch
     from firm.core.config import load_models_config
-    from firm.models.certo import WORKSPACE, CertoServer, certo_settings
+    from firm.models.certo import WORKSPACE, CertoModel, CertoServer, certo_settings
 
     repo = repo or repo_root()
     settings = certo_settings(repo)  # private/<launcher>.env, then the environment
@@ -330,18 +331,43 @@ def certo_server(
         command,
         workspace,
         models=models,
-        model=f"{role.provider}/{role.model}",
+        model=CertoModel.from_ref(role),
+        fallback=CertoModel.from_ref(role.fallback) if role.fallback else None,
         sink=sink,
         poll_seconds=poll_seconds,
     )
-    server.reasoning_effort = role.reasoning_effort
     server.host = host  # type: ignore[attr-defined]
+    fast = _openai_local_host(settings)
+    if role.fallback is not None and role.provider == "openai_local" and fast:
+        # before each task: is the fast server up? If not, the task goes to the
+        # fallback at once instead of waiting on a dead server (owner, 2026-12-18)
+        import asyncio
+
+        from firm.models.openai_local import answers
+
+        async def probe() -> bool:
+            return await asyncio.to_thread(answers, fast, role.model)
+
+        server.probe = probe  # type: ignore[attr-defined]
     return server
+
+
+def _openai_local_host(settings: Mapping[str, str]) -> str | None:
+    """The fast OpenAI-compatible server's address (with its /v1), as this machine
+    reaches it: OPENAI_LOCAL_HOST in the environment or the launcher's settings."""
+    import os
+
+    host = os.environ.get("OPENAI_LOCAL_HOST") or settings.get("OPENAI_LOCAL_HOST")
+    if host and "://" not in host:
+        host = f"http://{host}"
+    return host or None
 
 
 def model_gateway(config_root: Path, ledger: Ledger, *, repo: Path | None = None):  # type: ignore[no-untyped-def]
     """The egress gate for research models: Ollama on the host in OLLAMA_HOST (or,
-    on the Mac, the one Certo's launcher uses), every call a MODEL_CALL event."""
+    on the Mac, the one Certo's launcher uses), and the fast OpenAI-compatible
+    server where OPENAI_LOCAL_HOST is set (without it, its role goes to its
+    fallback); every call a MODEL_CALL event."""
     import os
 
     from firm.core.config import load_models_config
@@ -350,20 +376,35 @@ def model_gateway(config_root: Path, ledger: Ledger, *, repo: Path | None = None
     from firm.models.certo import certo_settings
     from firm.models.gateway import ModelGateway
     from firm.models.ollama import OllamaProvider
+    from firm.models.openai_local import OpenAILocalProvider
 
-    host = os.environ.get("OLLAMA_HOST") or certo_settings(repo or repo_root()).get(
-        "CERTO_LLM_BASE_URL"
-    )
+    settings = certo_settings(repo or repo_root())
+    host = os.environ.get("OLLAMA_HOST") or settings.get("CERTO_LLM_BASE_URL")
     if not host:
         raise ValueError("no model server: set OLLAMA_HOST (docs/CERTO.md)")
     if "://" not in host:
         host = f"http://{host}"
+    models = load_models_config(config_root)
+    providers: dict[str, Any] = {"ollama": OllamaProvider(host)}
+    fast = _openai_local_host(settings)
+    if fast:
+        effort = next(
+            (r.reasoning_effort for r in models.roles.values() if r.provider == "openai_local"),
+            None,
+        )
+        providers["openai_local"] = OpenAILocalProvider(fast, reasoning_effort=effort)
     return ModelGateway(
-        load_models_config(config_root),
-        {"ollama": OllamaProvider(host)},
+        models,
+        providers,
         sink=LedgerSink(ledger),
         spent_this_month=lambda now: cloud_spend_gbp(ledger, now),
     )
+
+
+def _fallback(certo: Any) -> bool:
+    """Switch the Certo client to its fallback model, if it has one not in use."""
+    use = getattr(certo, "use_fallback", None)
+    return bool(use and use())
 
 
 class ResearchSession:
@@ -493,8 +534,45 @@ class ResearchSession:
         from firm.research.agent import STRATEGY_FILE
         from firm.research.manager import CodeResult
 
-        host = getattr(self._certo, "host", None) or LocalCertoHost(self._certo.workspace)
+        certo = self._certo
+        host = getattr(certo, "host", None) or LocalCertoHost(certo.workspace)
         folder = await host.prepare(dossier_id)
+        switched = ""  # why this task ran on the fallback model, if it did
+        probe = getattr(certo, "probe", None)
+        if probe is not None and not await probe() and certo.use_fallback():
+            switched = "the fast model's server didn't answer"
+        try:
+            try:
+                status = await self._attempt(dossier_id, task)
+            except CertoError as exc:  # e.g. Certo doesn't know the model's name
+                if switched or not _fallback(certo):
+                    raise
+                switched = f"Certo refused the fast model: {exc}"
+                status = await self._attempt(dossier_id, task)
+            if not switched and model_failed(status) and _fallback(certo):
+                why = (status.get("result") or {}).get("error") or status.get("verdict")
+                switched = f"the fast model failed: {why or status.get('state')}"
+                status = await self._attempt(dossier_id, task)
+        finally:
+            if hasattr(certo, "use_primary"):
+                certo.use_primary()  # the next task tries the fast model again
+        await host.collect(dossier_id)  # Certo elsewhere: its files back here
+        result = status.get("result") or {}
+        file = folder / STRATEGY_FILE
+        code = file.read_bytes() if file.is_file() else None
+        note = str(result.get("error") or result.get("summary") or status.get("state"))
+        if switched:
+            note = f"on the fallback model ({switched[:150]}): {note}"
+        note = note[:300]
+        passed = bool(status.get("passed")) and status.get("verdict") == "verified"
+        if passed and code is not None:
+            why = await self._sanity(dossier_id, file, code)
+            if why is not None:  # verified by its own tests, but not a strategy
+                return CodeResult("sanity_failed", False, None, why)
+        return CodeResult(status.get("verdict"), passed, code, note)
+
+    async def _attempt(self, dossier_id: str, task: str) -> dict[str, Any]:
+        """The task on the current model; resumed while it runs out of time."""
         run = await self._certo.run_task(
             dossier_id, task, dossier_id=dossier_id, max_minutes=self.certo_minutes
         )
@@ -510,17 +588,7 @@ class ResearchSession:
             if run is None:
                 break
             status = await self._certo.wait(run, timeout=self.certo_minutes * 60 + 120)
-        await host.collect(dossier_id)  # Certo elsewhere: its files back here
-        result = status.get("result") or {}
-        file = folder / STRATEGY_FILE
-        code = file.read_bytes() if file.is_file() else None
-        note = str(result.get("error") or result.get("summary") or status.get("state"))[:300]
-        passed = bool(status.get("passed")) and status.get("verdict") == "verified"
-        if passed and code is not None:
-            why = await self._sanity(dossier_id, file, code)
-            if why is not None:  # verified by its own tests, but not a strategy
-                return CodeResult("sanity_failed", False, None, why)
-        return CodeResult(status.get("verdict"), passed, code, note)
+        return status
 
     async def _sanity(self, dossier_id: str, file: Path, code: bytes) -> str | None:
         """`code_sanity` on the dossier's locked timeframe, off the event loop."""

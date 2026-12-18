@@ -32,16 +32,18 @@ import hashlib
 import json
 import os
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from firm.core.config import ModelsConfig
+from firm.core.config import ModelRef, ModelsConfig
 from firm.core.domain import LedgerEventType
 from firm.core.events import NULL_SINK, EventSink
 from firm.models.gateway import EgressRefused
 
 MIN_VERSION = (0, 2, 4)
+NAMED_MIN_VERSION = (0, 2, 7)  # a task's `model` may name an entry of Certo's models file
 LAUNCHER = Path("scripts") / "certo-mcp"  # relative to the repository
 SETTINGS = Path("private") / "certo-mcp.env"  # the launcher's settings, git-ignored
 WORKSPACE = Path("research") / "certo"  # in the data store
@@ -64,6 +66,9 @@ def certo_settings(repo: Path) -> dict[str, str]:
         "CERTO_BIN",
         "FIRM_CERTO_WORKSPACE",
         "FIRM_CERTO_SSH",
+        "CERTO_MODELS_FILE",
+        "OPENAI_LOCAL_HOST",
+        "FIRM_CERTO_EXTRA_MODEL_URLS",
     ):
         if os.environ.get(key):
             out[key] = os.environ[key]
@@ -144,6 +149,43 @@ def _version(text: str) -> tuple[int, ...]:
     return tuple(parts)
 
 
+@dataclass(frozen=True)
+class CertoModel:
+    """A model for Certo's tasks: the provider and model the ledger records (and
+    the egress gate checks), and what the task names: its entry in Certo's models
+    file (`certo_name`, which holds its server address; Certo 0.2.7 or later), or
+    else the LiteLLM id on the launcher's default server."""
+
+    provider: str
+    model: str
+    certo_name: str | None = None
+    reasoning_effort: str | None = None
+
+    @property
+    def for_task(self) -> str:
+        return self.certo_name or f"{self.provider}/{self.model}"
+
+    @classmethod
+    def parse(cls, text: str) -> CertoModel:
+        provider, _, name = text.partition("/")
+        return cls(provider, name or text)
+
+    @classmethod
+    def from_ref(cls, ref: ModelRef) -> CertoModel:
+        return cls(ref.provider, ref.model, ref.certo_model, ref.reasoning_effort)
+
+
+def model_failed(status: dict[str, Any]) -> bool:
+    """Whether a run ended because of its model, not its code (owner, 2026-12-18:
+    the fast server first, Ollama when it fails): the run stopped in error (its
+    server didn't answer, or a call failed), or the agent broke off (`stuck`).
+    A verdict about the code (failed checks, out of time) is not one."""
+    state = status.get("state")
+    if state == "error":
+        return True
+    return state == "finished" and status.get("verdict") in (None, "stuck")
+
+
 class CertoServer:
     def __init__(
         self,
@@ -151,23 +193,56 @@ class CertoServer:
         workspace: Path,
         *,
         models: ModelsConfig,
-        model: str,
+        model: str | CertoModel,
+        fallback: CertoModel | None = None,
         sink: EventSink = NULL_SINK,
         poll_seconds: float = 5.0,
         call_timeout: float = 120.0,
         clock: Callable[[], datetime] = lambda: datetime.now(UTC),
     ) -> None:
         """`command` starts `certo mcp` (normally `scripts/certo-mcp`); `model` is
-        `provider/model`: the research role's model from `config/models.yaml`."""
+        the research role's model from `config/models.yaml` (or `provider/model`),
+        `fallback` its fallback: `use_fallback()` switches to it."""
         self.command, self.workspace = list(command), Path(workspace)
-        self.models, self.model, self.sink = models, model, sink
-        self.reasoning_effort: str | None = None  # the research role's, from config
+        self.models, self.sink = models, sink
+        self.primary = model if isinstance(model, CertoModel) else CertoModel.parse(model)
+        self.fallback = fallback
+        self.current = self.primary
+        self._effort: str | None = self.primary.reasoning_effort
         self.poll_seconds, self.call_timeout, self.clock = poll_seconds, call_timeout, clock
         self.version: str | None = None
         self._lock = WorkspaceLock(self.workspace)
         self._proc: asyncio.subprocess.Process | None = None
         self._ids = 0
         self._active: dict[str, Any] | None = None  # the running task
+
+    @property
+    def model(self) -> str:
+        """What a task names now (the current model)."""
+        return self.current.for_task
+
+    @property
+    def reasoning_effort(self) -> str | None:
+        return self._effort
+
+    @reasoning_effort.setter
+    def reasoning_effort(self, value: str | None) -> None:
+        self._effort = value
+
+    def use_fallback(self) -> bool:
+        """Name the fallback model on the next tasks; False if there is none or
+        it is already in use."""
+        if self.fallback is None or self.current == self.fallback:
+            return False
+        self.current, self._effort = self.fallback, self.fallback.reasoning_effort
+        return True
+
+    def use_primary(self) -> None:
+        self.current, self._effort = self.primary, self.primary.reasoning_effort
+
+    @property
+    def on_fallback(self) -> bool:
+        return self.fallback is not None and self.current == self.fallback
 
     # ---------------------------------------------------------- lifecycle
     async def start(self) -> CertoServer:
@@ -199,11 +274,50 @@ class CertoServer:
                     f"needs Certo {'.'.join(map(str, MIN_VERSION))} or later, "
                     f"found {info.get('name')} {self.version}"
                 )
+            if _version(self.version) < NAMED_MIN_VERSION:
+                self._without_named_models()
             await self._send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         except BaseException:
             await self.close()
             raise
         return self
+
+    def _without_named_models(self) -> None:
+        """Certo before 0.2.7 can't name a model by its models-file entry: run on a
+        model named by its LiteLLM id (the fallback), and record why; refuse if
+        there is none."""
+        usable = [m for m in (self.primary, self.fallback) if m and not m.certo_name]
+        if self.primary.certo_name is None and (self.fallback is None or usable):
+            if self.fallback is not None and self.fallback.certo_name:
+                self.fallback = None  # the fallback alone is the one it can't name
+            return
+        if not usable:
+            needed = ".".join(map(str, NAMED_MIN_VERSION))
+            raise CertoError(
+                f"needs Certo {needed} or later to name {self.primary.for_task} by its "
+                f"models-file entry, found {self.version}"
+            )
+        skipped, only = self.primary, usable[0]
+        self.primary, self.fallback = only, None
+        self.use_primary()
+        self.sink.emit(
+            LedgerEventType.MODEL_CALL,
+            f"Certo {self.version} can't name {skipped.for_task} (needs "
+            f"{'.'.join(map(str, NAMED_MIN_VERSION))}): every task on "
+            f"{only.provider}/{only.model}"[:300],
+            {
+                "role": "research",
+                "via": "certo",
+                "provider": skipped.provider,
+                "model": skipped.model,
+                "local": True,
+                "tag": "private",
+                "outcome": "skipped",
+                "certo_version": self.version,
+                "instead": f"{only.provider}/{only.model}",
+                "at": self.clock().isoformat(),
+            },
+        )
 
     async def close(self) -> None:
         proc, self._proc = self._proc, None
@@ -312,11 +426,12 @@ class CertoServer:
 
     # ----------------------------------------------------------- plumbing
     def _gate(self, task: str, dossier_id: str) -> None:
-        provider = self.model.split("/", 1)[0]
+        provider = self.current.provider  # never read from the name a task gives
         if provider in self.models.egress.local_providers:
             return
         why = (
-            f"Certo runs private research work on local models only; {self.model} is not "
+            f"Certo runs private research work on local models only; "
+            f"{provider}/{self.current.model} is not "
             f"on a local provider ({', '.join(self.models.egress.local_providers)})"
         )
         self.sink.emit(
@@ -328,16 +443,23 @@ class CertoServer:
 
     def _began(self, started: dict[str, Any], task: str, dossier_id: str) -> str:
         run_id = str(started["run_id"])
-        self._active = {"run_id": run_id, "task": task, "dossier_id": dossier_id}
+        self._active = {
+            "run_id": run_id,
+            "task": task,
+            "dossier_id": dossier_id,
+            "model": self.current,
+        }
         return run_id
 
-    def _payload(self, task: str, dossier_id: str, *, local: bool) -> dict[str, Any]:
-        provider, _, name = self.model.partition("/")
+    def _payload(
+        self, task: str, dossier_id: str, *, local: bool, model: CertoModel | None = None
+    ) -> dict[str, Any]:
+        m = model or self.current
         return {
             "role": "research",
             "via": "certo",
-            "provider": provider,
-            "model": name or self.model,
+            "provider": m.provider,
+            "model": m.model,
             "local": local,
             "tag": "private",
             "opt_in_run": None,
@@ -357,7 +479,7 @@ class CertoServer:
             LedgerEventType.MODEL_CALL,
             f"Certo task for {active['dossier_id']}: {status.get('state')}, "
             f"verdict {status.get('verdict')}"[:300],
-            self._payload(active["task"], active["dossier_id"], local=True)
+            self._payload(active["task"], active["dossier_id"], local=True, model=active["model"])
             | {
                 "outcome": "ok" if ok else "error",
                 "run_id": active["run_id"],

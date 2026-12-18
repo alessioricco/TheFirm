@@ -1877,3 +1877,33 @@ taken from the sandbox's own policy, and names `calendar` as refused.
 **Rejected.** Allowing `calendar` (the allow-list is a security boundary;
 pandas timestamps cover every calendar rule); retrying a failed tick from the
 code step (a retried tick is for transient failures, and this one wasn't).
+
+## 2026-12-18 — Research model: the fast server first, Ollama as the fallback
+
+**Context.** The owner runs the same qwen4 on a faster OpenAI-compatible
+server on the DGX (port 8001, about 110 tokens a second; a one-word answer in
+0.8 s, against 16 s on Ollama) and asked for it to be the research model, with
+Ollama as the fallback when it doesn't answer or errors.
+
+**Decision.** `config/models.yaml`: the research role is `openai_local`
+`qwen4` (effort `none`) with a one-level `fallback` (Ollama, effort
+`minimal`); `openai_local` is a local provider. Certo tasks name the fast
+model by its entry in Certo's models file (Certo's MCP takes no address from
+a client; Certo 0.2.7). The fallback is named by its LiteLLM id on the
+launcher's default server, so it needs no models file, and an older Certo
+runs on it alone. Before each task the floor probes the fast server; a run
+that ends because of its model (state `error`, no verdict, `stuck`) or that
+Certo refuses runs again on Ollama; verdicts about the code never do. The
+gateway (the researcher's own calls) tries the role's model, then its
+fallback, both logged; egress refusals are never routed around. Certo's
+sandbox opens extra model ports only from one explicit setting
+(`FIRM_CERTO_EXTRA_MODEL_URLS`).
+
+**Rejected.** Certo's own escalation ladder (`escalate`): the firm keeps it
+off so no ladder can climb to a cloud model, and it climbs on failed
+verification, not on a dead server. Two Certo servers, one per model (one
+server per workspace is a rule). Reading the extra ports from Certo's models
+file (it may list cloud servers, whose ports would open). Sticky fallback for
+the rest of a floor run (the probe makes a dead server cheap to skip, and the
+fast one comes back on its own).
+

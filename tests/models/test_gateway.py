@@ -45,10 +45,14 @@ def gateway(*, budget=0.0, private_to_cloud="per_run_opt_in", spent=0.0, cloud_c
         cloud_spend_budget_gbp=budget,
         private_to_cloud=private_to_cloud,
         log_every_cloud_call=True,
-        local_providers=["ollama"],
+        local_providers=["ollama", "openai_local"],
     )
     cfg = cfg.model_copy(update={"egress": egress})
-    providers = {"ollama": FakeProvider(local=True), "cloudco": FakeProvider(False, cloud_cost)}
+    providers = {
+        "openai_local": FakeProvider(local=True),  # the research role's fast server
+        "ollama": FakeProvider(local=True),  # its fallback, and the other roles'
+        "cloudco": FakeProvider(False, cloud_cost),
+    }
     sink = CollectingSink()
     gw = ModelGateway(
         cfg, providers, sink=sink, clock=lambda: NOW, spent_this_month=lambda _now: spent
@@ -67,12 +71,13 @@ MSG = [{"role": "user", "content": SECRET}]
 def test_a_local_call_runs_and_is_logged_without_its_prompt() -> None:
     gw, providers, sink = gateway()
     out = gw.chat(role="research", messages=MSG, tag=DataTag.PRIVATE)
-    assert out.text == "ok" and len(providers["ollama"].calls) == 1
+    assert out.text == "ok" and len(providers["openai_local"].calls) == 1
+    assert providers["ollama"].calls == []  # no fallback needed
     model = load_models_config(REPO / "config").roles["research"].model
-    assert providers["ollama"].calls[0][0] == model  # the role's model, from config
+    assert providers["openai_local"].calls[0][0] == model  # the role's model, from config
     (rec,) = calls(sink)
     assert rec["outcome"] == "ok" and rec["tag"] == "private" and rec["local"] is True
-    assert (rec["role"], rec["provider"], rec["model"]) == ("research", "ollama", model)
+    assert (rec["role"], rec["provider"], rec["model"]) == ("research", "openai_local", model)
     assert (rec["input_tokens"], rec["output_tokens"], rec["cost_gbp"]) == (120, 30, 0.0)
     assert SECRET not in str(sink.events)  # only a hash of the messages
     assert len(rec["messages_sha256"]) == 64
@@ -130,17 +135,61 @@ def test_local_calls_are_not_held_back_by_the_cloud_budget() -> None:
     assert len(providers["ollama"].calls) == 1
 
 
+def boom(model, messages, *, timeout):
+    raise TimeoutError("model server did not answer")
+
+
 def test_a_failing_call_is_logged_and_raised() -> None:
     gw, providers, sink = gateway()
-
-    def boom(model, messages, *, timeout):
-        raise TimeoutError("model server did not answer")
-
     providers["ollama"].chat = boom
     with pytest.raises(TimeoutError):
-        gw.chat(role="research", messages=MSG, tag=DataTag.PRIVATE)
+        gw.chat(role="fast_worker", messages=MSG, tag=DataTag.PRIVATE)  # no fallback
     (rec,) = calls(sink)
     assert rec["outcome"] == "error" and "TimeoutError" in rec["error"]
+
+
+def test_a_failing_call_goes_to_the_roles_fallback() -> None:
+    """Owner, 2026-12-18: the fast server first, Ollama when it fails. Both calls
+    are in the ledger."""
+    gw, providers, sink = gateway()
+    providers["openai_local"].chat = boom
+    out = gw.chat(role="research", messages=MSG, tag=DataTag.PRIVATE, dossier_id="d-001")
+    assert out.text == "ok" and len(providers["ollama"].calls) == 1
+    fallback = load_models_config(REPO / "config").roles["research"].fallback
+    assert providers["ollama"].calls[0][0] == fallback.model
+    assert [(r["outcome"], r["provider"], r["dossier_id"]) for r in calls(sink)] == [
+        ("error", "openai_local", "d-001"),
+        ("ok", "ollama", "d-001"),
+    ]
+
+
+def test_a_fast_server_with_no_host_goes_to_the_fallback() -> None:
+    gw, _, sink = gateway()
+    del gw.providers["openai_local"]  # OPENAI_LOCAL_HOST not set
+    out = gw.chat(role="research", messages=MSG, tag=DataTag.PRIVATE)
+    assert out.text == "ok"
+    assert [r["outcome"] for r in calls(sink)] == ["refused", "ok"]
+
+
+def test_both_failing_raises_the_fallbacks_error() -> None:
+    gw, providers, sink = gateway()
+    providers["openai_local"].chat = boom
+
+    def down(model, messages, *, timeout):
+        raise ConnectionError("ollama down")
+
+    providers["ollama"].chat = down
+    with pytest.raises(ConnectionError):
+        gw.chat(role="research", messages=MSG, tag=DataTag.PRIVATE)
+    assert [r["outcome"] for r in calls(sink)] == ["error", "error"]
+
+
+def test_an_egress_refusal_never_falls_back() -> None:
+    """A refusal by the gate isn't a failure to route around."""
+    gw, providers, _ = gateway()
+    with pytest.raises(EgressRefused):
+        gw.chat(role="research", messages=MSG, tag=DataTag.PRIVATE, target=CLOUD)
+    assert providers["ollama"].calls == [] and providers["openai_local"].calls == []
 
 
 def test_the_tag_is_required_and_must_be_a_data_tag() -> None:

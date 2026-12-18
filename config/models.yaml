@@ -1,15 +1,25 @@
 # Model choices: which model serves each role, and the egress policy.
-# Hosts and keys are NOT here: they live in .env (OLLAMA_HOST, provider keys).
+# Hosts and keys are NOT here: they live in .env or private/certo-mcp.env
+# (OLLAMA_HOST, OPENAI_LOCAL_HOST, provider keys).
 # Model names are candidates from docs/SPEC.md "Models and hardware"; Certo's
 # benchmark on our own tasks picks the final ones. No code may hard-code a model.
 models: default
 
 roles:
   research:              # research and coding agents (milestone 3); owner, 2026-11-19
-    provider: ollama
-    model: qwen4:35b-a3b-q4_K_M  # owner, 2026-12-12 (was qwen3.8:27b); Certo uses it (docs/CERTO.md)
-    reasoning_effort: minimal    # owner, 2026-12-14: Certo tasks without thinking (qwen4 thinks by
-                                 # default and ran out of time without a tool call); remove to restore
+    # owner, 2026-12-18: the same qwen4 on the DGX's fast OpenAI-compatible server
+    # first; Ollama when that server doesn't answer or a call fails (DECISIONS)
+    provider: openai_local
+    model: qwen4
+    certo_model: qwen4-turing-fast   # its name in Certo's models file (docs/CERTO.md)
+    reasoning_effort: none           # no thinking, as for Ollama below
+    fallback:
+      provider: ollama
+      model: qwen4:35b-a3b-q4_K_M    # owner, 2026-12-12 (was qwen3.8:27b); Certo gets the
+                                     # LiteLLM id, on the launcher's default server (no
+                                     # models file needed, so the fallback always works)
+      reasoning_effort: minimal      # owner, 2026-12-14: Certo tasks without thinking (qwen4
+                                     # thinks by default and ran out of time without a tool call)
   fast_worker:           # cheap, parallel sub-tasks (not used yet; not pulled on the DGX)
     provider: ollama
     model: qwen3.6:35b-a3b
@@ -29,4 +39,4 @@ egress:                  # firm rule 8, enforced by firm.models.gateway
   cloud_spend_budget_gbp: 0      # per calendar month (UTC); default zero; the owner raises it
   private_to_cloud: per_run_opt_in   # private work stays local unless opted in per run
   log_every_cloud_call: true     # every call, local or cloud, is a MODEL_CALL ledger event
-  local_providers: [ollama]      # served on our own machines (the DGX); anything else is cloud
+  local_providers: [ollama, openai_local]  # served on our own machines (the DGX); anything else is cloud

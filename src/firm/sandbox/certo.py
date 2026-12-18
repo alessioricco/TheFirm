@@ -34,7 +34,7 @@ import os
 import subprocess
 import sys
 import threading
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -52,6 +52,37 @@ class CertoSandbox:
     readable: tuple[Path, ...]  # Certo's install, the firm's packages, the launcher, ...
     writable: tuple[Path, ...] = field(default_factory=tuple)  # extra writable folders
     model_host: str = "127.0.0.1"  # Linux: where the outside relay reaches the model server
+    # more model servers, (host, port) each, e.g. the fast server next to Ollama
+    # (owner, 2026-12-18): one more open port (macOS) or relay pair (Linux) each
+    extra_models: tuple[tuple[str, int], ...] = ()
+
+    def servers(self) -> tuple[tuple[str, int], ...]:
+        return ((self.model_host, int(self.model_port)), *self.extra_models)
+
+
+EXTRA_MODELS = "FIRM_CERTO_EXTRA_MODEL_URLS"
+
+
+def extra_model_servers(settings: Mapping[str, str]) -> tuple[tuple[str, int], ...]:
+    """The extra model servers Certo may reach, from one explicit setting (a comma
+    list of URLs, each with its port): never inferred from Certo's own models
+    file, which may list cloud servers."""
+    from urllib.parse import urlparse
+
+    out = []
+    for raw in (settings.get(EXTRA_MODELS) or "").split(","):
+        url = raw.strip()
+        if not url:
+            continue
+        try:
+            parsed = urlparse(url)
+            port = parsed.port
+        except ValueError:
+            port = None
+        if parsed.scheme != "http" or not parsed.hostname or port is None:
+            raise ValueError(f"{EXTRA_MODELS}: {url!r} needs http://<host>:<port>")
+        out.append((parsed.hostname, port))
+    return tuple(out)
 
 
 def _real(p: Path | str) -> str:
@@ -88,7 +119,7 @@ def seatbelt_profile(box: CertoSandbox, home: Path | None = None) -> str:
             "(version 1)",
             "(allow default)",
             "(deny network*)",
-            f'(allow network-outbound (remote ip "*:{int(box.model_port)}"))',
+            *(f'(allow network-outbound (remote ip "*:{int(p)}"))' for _h, p in box.servers()),
             f"(allow network-outbound {mdns})",
             f"(allow network* (remote unix-socket (subpath {_q(tmp)})))",
             f"(allow network* (local unix-socket (subpath {_q(tmp)})))",
@@ -187,6 +218,7 @@ def _box_json(box: CertoSandbox) -> str:
             "readable": paths(box.readable),
             "writable": paths(box.writable),
             "model_host": box.model_host,
+            "extra_models": [list(m) for m in box.extra_models],
         }
     )
 
@@ -201,6 +233,7 @@ def _box_from_json(text: str) -> CertoSandbox:
         readable=tuple(Path(p) for p in d["readable"]),
         writable=tuple(Path(p) for p in d["writable"]),
         model_host=d["model_host"],
+        extra_models=tuple((str(h), int(p)) for h, p in d.get("extra_models", [])),
     )
 
 
@@ -216,8 +249,8 @@ def certo_command(box: CertoSandbox, launcher: Sequence[str]) -> list[str]:
         return ["sandbox-exec", "-f", str(profile), "env", f"TMPDIR={_real(box.tmp)}/", *launcher]
     if sys.platform.startswith("linux") and backend == "bubblewrap":
         Path(box.tmp).mkdir(parents=True, exist_ok=True)
-        sock = Path(_real(box.tmp)) / SOCKET
-        if len(str(sock).encode()) > 100:  # AF_UNIX paths are short
+        longest = max((_socket(box, p) for _h, p in box.servers()), key=lambda q: len(str(q)))
+        if len(str(longest).encode()) > 100:  # AF_UNIX paths are short
             raise CertoSandboxError(f"Certo's temporary folder path is too long: {box.tmp}")
         spec = Path(box.tmp) / "certo-box.json"
         spec.write_text(_box_json(box))
@@ -228,20 +261,39 @@ def certo_command(box: CertoSandbox, launcher: Sequence[str]) -> list[str]:
     )
 
 
+def _socket(box: CertoSandbox, port: int) -> Path:
+    """The relays' meeting point for one model server, in the box's temporary folder."""
+    name = SOCKET if port == int(box.model_port) else f"model-{port}.sock"
+    return Path(_real(box.tmp)) / name
+
+
 def _outside_relay(box: CertoSandbox, ready: threading.Event) -> None:
     import asyncio
 
     from firm.sandbox.relay import relay
 
     async def serve() -> None:
-        sock = Path(_real(box.tmp)) / SOCKET
-        sock.unlink(missing_ok=True)
-        server = await relay(("unix", str(sock)), ("tcp", box.model_host, box.model_port))
+        servers = []
+        for host, port in box.servers():
+            sock = _socket(box, port)
+            sock.unlink(missing_ok=True)
+            servers.append(await relay(("unix", str(sock)), ("tcp", host, port)))
         ready.set()
-        async with server:
-            await server.serve_forever()
+        await asyncio.gather(*(s.serve_forever() for s in servers))
 
     asyncio.run(serve())
+
+
+def inside_relays(box: CertoSandbox, launcher: Sequence[str]) -> list[str]:
+    """The command run inside bubblewrap: one relay per model server, each on
+    127.0.0.1:<its port> to its socket, chained, then the launcher."""
+    cmd = list(launcher)
+    for _host, port in reversed(box.servers()):
+        cmd = [
+            sys.executable, "-I", "-m", "firm.sandbox.relay",
+            "--listen", f"tcp:127.0.0.1:{port}", "--to", f"unix:{_socket(box, port)}", "--", *cmd,
+        ]  # fmt: skip
+    return cmd
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -261,14 +313,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     if not ready.wait(10):
         print("firm.sandbox.certo: the model relay didn't start", file=sys.stderr)
         return 1
-    sock = str(Path(_real(box.tmp)) / SOCKET)
     port = int(box.model_port)
-    inside = [
-        sys.executable, "-I", "-m", "firm.sandbox.relay",
-        "--listen", f"tcp:127.0.0.1:{port}", "--to", f"unix:{sock}", "--", *launcher,
-    ]  # fmt: skip
     env = os.environ | {"FIRM_CERTO_MODEL_URL": f"http://127.0.0.1:{port}"}
-    cmd = [*bubblewrap_args(box), "--", *inside]
+    cmd = [*bubblewrap_args(box), "--", *inside_relays(box, launcher)]
     return subprocess.run(cmd, env=env).returncode
 
 

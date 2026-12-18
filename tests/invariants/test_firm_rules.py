@@ -307,8 +307,13 @@ def test_rule_08_every_model_call_passes_egress_gate_and_cloud_calls_are_logged(
     )
     local, cloud = Fake(True), Fake(False)
     sink = CollectingSink()
+    research = cfg.roles["research"].provider  # local (the fast server since 2026-12-18)
+    assert research in cfg.egress.local_providers
     gw = ModelGateway(
-        cfg, {"ollama": local, "cloudco": cloud}, sink=sink, spent_this_month=lambda _n: 0.0
+        cfg,
+        {"ollama": local, research: local, "cloudco": cloud},
+        sink=sink,
+        spent_this_month=lambda _n: 0.0,
     )
     msg = [{"role": "user", "content": "strategy code"}]
     big = Target("cloudco", "frontier")
