@@ -3,8 +3,8 @@
 They manage dossiers (start, pause, resume, redirect, close), the floor
 brief, and show the floor (who runs, who waits, budgets used). Every change
 is an OWNER_COMMAND ledger event; stage changes are DOSSIER events too.
-Running researchers comes with the researcher agent (M4): until then no
-command here starts a model or a backtest.
+Only `firm research floor` runs researchers (models, Certo, counted
+backtests); every other command here only reads or steers.
 """
 
 from __future__ import annotations
@@ -164,6 +164,80 @@ def cmd_brief(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_methods(args: argparse.Namespace) -> int:
+    """The methods library: every card, or those matching a query."""
+    from firm.research.methods import load_library, search
+
+    lib = load_library()
+    cards = (
+        search(args.query, k=args.limit, testable_only=not args.all)
+        if args.query
+        else [c for c in lib.methods if args.all or c.testable]
+    )
+    if not cards:
+        print("no method matches")
+    for c in cards:
+        print(f"{c.id}  [{c.family}]  {c.name}" + ("" if c.testable else "  (not testable yet)"))
+        print(f"    idea: {c.idea}")
+        print(f"    for the firm: {c.firm_version}" if c.testable else f"    why not: {c.why_not}")
+        print(f"    pitfalls: {c.pitfalls}")
+        for r in c.references:
+            print(f"    - {r}")
+    if not args.query:
+        print("out of scope: " + "; ".join(f"{o.family} ({o.why})" for o in lib.out_of_scope))
+    return 0
+
+
+def cmd_floor(args: argparse.Namespace) -> int:
+    """Run the research floor until no dossier is left to run (or keep waiting)."""
+    import asyncio
+    import signal
+
+    from firm.control.cli import _owner_notifier, _tee_log
+    from firm.control.floor import LOG_FILE, FloorBusy, FloorRun, floor_lock
+    from firm.control.research import ResearchSession
+    from firm.data.store import data_root
+    from firm.research.agent import ModelResearcher
+    from firm.verify.state import state_root
+
+    root, state = data_root(args.root), state_root(args.state_root)
+
+    async def go() -> int:
+        async with ResearchSession(
+            config_root=Path(args.config),
+            data_root=root,
+            state_root=state,
+            certo_minutes=args.certo_minutes,
+            certo_resumes=args.certo_resumes,
+            real_data_only=not args.synthetic_ok,
+            notifier=_owner_notifier(args.no_notify),
+        ) as session:
+            return await FloorRun(
+                session.manager,
+                ModelResearcher(backtests=args.backtests, code_attempts=args.code_attempts),
+                log,
+                wait=args.wait,
+                poll_seconds=args.poll_seconds,
+                max_ticks=args.max_ticks,
+            ).run()
+
+    def stop(*_: object) -> None:
+        raise KeyboardInterrupt
+
+    try:
+        with floor_lock(state):
+            log = _tee_log(state, LOG_FILE)
+            signal.signal(signal.SIGTERM, stop)
+            try:
+                return asyncio.run(go())
+            except KeyboardInterrupt:
+                log("stopped by the owner (interrupt); the dossiers keep their state")
+                return 130
+    except FloorBusy as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return 3
+
+
 def add_research_parser(sub: argparse._SubParsersAction) -> None:  # type: ignore[type-arg]
     rs = sub.add_parser(
         "research", help="the research floor: dossiers, briefs, budgets"
@@ -221,5 +295,233 @@ def add_research_parser(sub: argparse._SubParsersAction) -> None:  # type: ignor
     group.add_argument("--clear", action="store_true", help="remove the floor brief")
     br.set_defaults(func=cmd_brief)
 
-    for cmd in (st, ls, sh, pa, re_, rd, cl, br):
+    fl = rs.add_parser(
+        "floor",
+        help="run the researchers (models, Certo, counted backtests) until none is left to run",
+    )
+    fl.add_argument("--wait", action="store_true", help="when idle, keep waiting for new dossiers")
+    fl.add_argument(
+        "--poll-seconds",
+        type=float,
+        default=60.0,
+        help="how often an idle floor checks for dossiers (and the back-off step)",
+    )
+    fl.add_argument("--max-ticks", type=int, help="stop after this many ticks")
+    fl.add_argument(
+        "--certo-minutes", type=int, default=20, help="time limit of one Certo code task"
+    )
+    fl.add_argument(
+        "--backtests",
+        type=int,
+        default=2,
+        help=(
+            "research backtests per dossier before it submits (default 2: the strategy's "
+            "defaults, then one variant; each is a trial for the whole firm)"
+        ),
+    )
+    fl.add_argument(
+        "--synthetic-ok",
+        action="store_true",
+        help="also research on synthetic data (scratch demos; such verdicts never deploy)",
+    )
+    fl.add_argument(
+        "--code-attempts",
+        type=int,
+        default=3,
+        help="Certo code tasks per dossier before it gives up (default 3)",
+    )
+    fl.add_argument(
+        "--certo-resumes",
+        type=int,
+        default=2,
+        help="times a Certo task out of time is resumed before it counts as failed (default 2)",
+    )
+    fl.add_argument(
+        "--no-notify",
+        action="store_true",
+        help="don't tell the owner the promotion gate's decisions on Telegram",
+    )
+    fl.set_defaults(func=cmd_floor)
+    me = rs.add_parser("methods", help="the methods library: published method families")
+    me.add_argument("query", nargs="?", help="words to search for (default: every card)")
+    me.add_argument("--all", action="store_true", help="also the cards not testable yet")
+    me.add_argument("--limit", type=int, default=5, help="cards for a query (default 5)")
+    me.set_defaults(func=cmd_methods)
+
+    for cmd in (st, ls, sh, pa, re_, rd, cl, br, fl):
         common(cmd)
+    _add_proposals_parser(rs, common)
+
+
+def _add_proposals_parser(rs, common) -> None:  # type: ignore[no-untyped-def]
+    pr = rs.add_parser(
+        "proposals", help="strategy ideas from the senior quant: import, review, approve"
+    ).add_subparsers(dest="proposals_cmd")
+
+    im = pr.add_parser("import", help="check and record proposal files (YAML)")
+    im.add_argument("paths", nargs="+", help="proposal files or folders of *.yaml")
+    im.set_defaults(func=cmd_proposals_import)
+
+    li = pr.add_parser("list", help="every proposal and its status")
+    li.add_argument("--status", choices=["proposed", "approved", "rejected"])
+    li.set_defaults(func=cmd_proposals_list)
+
+    sh = pr.add_parser("show", help="one proposal in full, as the brief it would become")
+    sh.add_argument("proposal", help="proposal ID")
+    sh.set_defaults(func=cmd_proposals_show)
+
+    ap = pr.add_parser("approve", help="open a dossier with the proposal as its brief")
+    ap.add_argument("proposal", help="proposal ID")
+    ap.add_argument("--id", help="dossier ID (default d-<date>-<random>)")
+    ap.set_defaults(func=cmd_proposals_approve)
+
+    rj = pr.add_parser("reject", help="turn a proposal down, with a reason")
+    rj.add_argument("proposal", help="proposal ID")
+    rj.add_argument("--reason", required=True, help="why (recorded; the senior quant sees it)")
+    rj.set_defaults(func=cmd_proposals_reject)
+
+    cx = pr.add_parser(
+        "context", help="what the senior quant may know: markets, costs, data, past proposals"
+    )
+    cx.add_argument(
+        "--outcomes",
+        action="store_true",
+        help="add each proposal's stage, verdict outcomes and failed check names "
+        "(private data to a cloud model: logged)",
+    )
+    cx.set_defaults(func=cmd_proposals_context)
+
+    for cmd in (im, li, sh, ap, rj, cx):
+        common(cmd)
+
+
+# ---------------------------------------------------------------- proposals
+def _proposals(args: argparse.Namespace):  # type: ignore[no-untyped-def]
+    from firm.data.store import data_root
+    from firm.research.proposals import ProposalStore
+
+    return ProposalStore(data_root(args.root))
+
+
+def _markets(config: Path) -> set[str]:
+    return {p.stem for p in (config / "markets").glob("*.yaml")}
+
+
+def cmd_proposals_import(args: argparse.Namespace) -> int:
+    from firm.research.proposals import ProposalError, parse_proposal
+
+    files: list[Path] = []
+    for raw in args.paths:
+        p = Path(raw)
+        files += sorted(p.glob("*.yaml")) + sorted(p.glob("*.yml")) if p.is_dir() else [p]
+    if not files:
+        print("no proposal files (*.yaml) found", file=sys.stderr)
+        return 3
+    store, markets = _proposals(args), _markets(Path(args.config))
+    _, ledger = _floor(args)
+    bad = 0
+    for f in files:
+        try:
+            proposal = parse_proposal(f.read_text(), markets=markets)
+        except (ProposalError, OSError) as e:
+            print(f"{f}: refused: {e}", file=sys.stderr)
+            bad += 1
+            continue
+        p, new = store.add(proposal)
+        if new:
+            _owner(ledger, "proposals import", {"proposal_id": p.proposal_id})
+        print(f"{p.proposal_id}  {'new' if new else p.status + ' (already imported)'}  {f.name}")
+    return 2 if bad else 0
+
+
+def cmd_proposals_list(args: argparse.Namespace) -> int:
+    proposals = _proposals(args).list()
+    if args.status:
+        proposals = [p for p in proposals if p.status == args.status]
+    if not proposals:
+        print("no proposals: ask the senior quant (`/senior-quant` in Claude Code)")
+        return 0
+    for p in proposals:
+        extra = f" -> {p.dossier_id}" if p.dossier_id else ""
+        print(
+            f"{p.proposal_id}  {p.status:<9} {p.proposal.method_family:<18} "
+            f"{p.proposal.market} {','.join(p.proposal.timeframes)}  {p.proposal.title}{extra}"
+        )
+    return 0
+
+
+def cmd_proposals_show(args: argparse.Namespace) -> int:
+    p = _proposals(args).get(args.proposal)
+    print(f"{p.proposal_id}  {p.status}  proposed {p.proposed_at:%Y-%m-%d %H:%M} UTC")
+    print(
+        f"market {p.proposal.market}  instruments {', '.join(p.proposal.instruments)}  "
+        f"timeframes {', '.join(p.proposal.timeframes)}"
+    )
+    if p.dossier_id:
+        print(f"dossier: {p.dossier_id}")
+    if p.rejected_reason:
+        print(f"rejected: {p.rejected_reason}")
+    print()
+    print(p.proposal.as_brief())
+    return 0
+
+
+def cmd_proposals_approve(args: argparse.Namespace) -> int:
+    from firm.control.research import approve_proposal
+    from firm.research.proposals import ProposalError
+
+    manager, ledger = _floor(args)
+    try:
+        _p, d = approve_proposal(
+            manager, ledger, _proposals(args), args.proposal, dossier_id=args.id, via="cli"
+        )
+    except ProposalError as e:
+        print(str(e), file=sys.stderr)
+        return 3
+    print(f"{args.proposal} approved: {d.dossier_id}  draft  {_place(manager, d.dossier_id)}")
+    return 0
+
+
+def cmd_proposals_reject(args: argparse.Namespace) -> int:
+    from firm.control.research import reject_proposal
+    from firm.research.proposals import ProposalError
+
+    _, ledger = _floor(args)
+    try:
+        reject_proposal(ledger, _proposals(args), args.proposal, args.reason, via="cli")
+    except ProposalError as e:
+        print(str(e), file=sys.stderr)
+        return 3
+    print(f"{args.proposal} rejected")
+    return 0
+
+
+def cmd_proposals_context(args: argparse.Namespace) -> int:
+    from firm.research.proposals import context_pack
+
+    manager, ledger = _floor(args)
+    from firm.data.store import data_root
+    from firm.verify.state import state_root
+
+    text, n_outcomes = context_pack(
+        config_root=Path(args.config),
+        data_root=data_root(args.root),
+        store=_proposals(args),
+        dossiers=manager.store,
+        reports=state_root(args.state_root) / "reports",
+        with_outcomes=args.outcomes,
+    )
+    if args.outcomes:
+        # Owner's standing opt-in (DECISIONS 2026-11-20): outcomes only, to a cloud model.
+        _owner(
+            ledger,
+            "proposals context",
+            {
+                "egress": "cloud",
+                "tag": "private",
+                "fields": "stage, verdict outcome, failed check names",
+                "proposals_with_outcomes": n_outcomes,
+            },
+        )
+    print(text)
+    return 0

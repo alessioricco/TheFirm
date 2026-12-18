@@ -5,7 +5,9 @@ Run as a program. Settings from the environment:
 - FAKE_CERTO_VERSION: the version it reports (default 0.2.5);
 - FAKE_CERTO_POLLS: run_status says "running" this many times first (default 1);
 - FAKE_CERTO_VERDICT: the run's verdict (default verified);
-- FAKE_CERTO_DIE_ON: a tool name that makes the server exit (a crash).
+- FAKE_CERTO_DIE_ON: a tool name that makes the server exit (a crash);
+- FAKE_CERTO_ERROR_MODEL: runs on this model end in state "error" (its server
+  didn't answer), with no verdict.
 """
 
 from __future__ import annotations
@@ -19,6 +21,7 @@ POLLS = int(os.environ.get("FAKE_CERTO_POLLS", "1"))
 VERDICT = os.environ.get("FAKE_CERTO_VERDICT", "verified")
 LOG = os.environ.get("FAKE_CERTO_LOG")
 DIE_ON = os.environ.get("FAKE_CERTO_DIE_ON")
+ERROR_MODEL = os.environ.get("FAKE_CERTO_ERROR_MODEL")
 
 runs: dict[str, dict] = {}
 
@@ -117,9 +120,23 @@ def call(name: str, args: dict):
         if run["state"] == "running":
             run["polls"] += 1
             if run["polls"] > POLLS:
-                run["state"] = "finished"
+                run["state"] = "error" if run["model"] == ERROR_MODEL else "finished"
         done = run["state"] != "running"
         result = result_v1(run) if done and run["state"] == "finished" else None
+        if run["state"] == "error":
+            return tool_result(
+                {
+                    "run_id": args["run_id"],
+                    "state": "error",
+                    "verdict": None,
+                    "passed": False,
+                    "result": {
+                        "verdict": None,
+                        "usage": None,
+                        "error": "litellm.APIConnectionError: connection refused",
+                    },
+                }
+            )
         return tool_result(
             {
                 "run_id": args["run_id"],

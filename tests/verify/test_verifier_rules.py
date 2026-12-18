@@ -67,7 +67,11 @@ def test_report_changes_only_in_trial_count_when_global_trials_grow(dataset, tmp
     assert changed == ["trial_count"]
     trials_a = next(c for c in a["checks"] if c["name"] == "trial_count")
     trials_b = next(c for c in b["checks"] if c["name"] == "trial_count")
-    assert trials_b["metrics"]["n_trials"] == trials_a["metrics"]["n_trials"] + 1
+    ma, mb = trials_a["metrics"], trials_b["metrics"]
+    assert mb["n_trials_raw"] == ma["n_trials_raw"] + 1  # every trial counted
+    # the lookahead variant's returns may cluster with the crossover's
+    # (effective trials): the effective count grows by at most one
+    assert ma["n_trials"] <= mb["n_trials"] <= ma["n_trials"] + 1
 
 
 def test_implausible_bars_are_refused_and_burn_no_trial(tmp_path) -> None:

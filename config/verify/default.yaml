@@ -22,6 +22,15 @@ costs:
   min_net_sharpe: 0.5         # in-sample, annualised, with profile costs
   stress_multiplier: 2.0      # costs doubled...
   stress_min_net_sharpe: 0.0  # ...must still not lose money
+benchmark:                    # owner, 2026-12-14: beat buy and hold (DECISIONS)
+  min_excess_sharpe: 0.0      # net Sharpe minus holding the instrument's, same bars,
+                              # size and costs; must be above this (annualised)
 trials:
   method: deflated_sharpe     # Bailey & Lopez de Prado (2014)
   min_dsr: 0.95
+  effective:                  # near-identical trials deflated as one (DECISIONS
+                              # 2026-12-13; docs/plans/effective-trials.md); every
+                              # trial is still counted. Remove to deflate each
+                              # trial as independent (the raw count).
+    correlation: 0.9          # every pair in a cluster correlates at least this
+    min_overlap_bars: 100     # fewer shared bars: the two trials stay apart

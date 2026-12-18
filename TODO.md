@@ -275,6 +275,12 @@ One PR per phase, test-first:
       and the watchdog on the Mac/DGX polls it over the private network
       (Tailscale), alerting through the same Telegram bot.
 - [x] (2026-11-19) Alert on a lost risk heartbeat (and when it's back).
+- [x] **Restart H** (2026-12-14, Claude Code on the owner's word, real
+      state, Telegram on): bus and paper run detached under `caffeinate`;
+      urgent alert check passed (details in `private/TODO.md`). Exit check
+      after 7 closed daily bars, from 2026-12-21 00:00 UTC.
+- [ ] Dependabot PR #56 (setup-uv 10.4.2, released 2026-12-03): merge
+      after the ~2-week supply-chain cooldown (from about 2026-12-17).
 - [ ] **H. The unattended run** (7+ closed bars) on the Linux box (24/7); strategy to choose then
       (a 1h-verified strategy trades often enough to exercise the plumbing).
       Starts only after G, N and F (owner order, 2026-11-17).
@@ -395,8 +401,14 @@ researcher agent, M5 methods library, M6 promotion gate).
 - [ ] Researcher agent loop on Certo and local models: idea (with written
       rationale) → prototype → research loop → submit; budgets enforced by
       the manager, not the agent.
-- [ ] Knowledge base of published methods (papers, books, public talks) the
-      researchers search; method families out of scope listed.
+- [x] Knowledge base of published methods (papers, books, public talks) the
+      researchers search; method families out of scope listed (2026-12-14,
+      plan M5: `src/firm/research/methods.yaml`, full-text search, the matching
+      cards in the hypothesis prompt, `firm research methods`).
+  - [ ] Methods library follow-ups: grow it from the senior quant's sources
+        (owner reviews each card: public, generic, real references); cards
+        marked not testable open when the multi-series view or funding data
+        arrive.
 - [x] Research manager (M2, 2026-11-19): runs N researchers, queues the
       rest, enforces budgets (closes a dossier that spent one), pause /
       resume / redirect / close, floor brief; `firm research` commands.
@@ -415,22 +427,153 @@ researcher agent, M5 methods library, M6 promotion gate).
         (hypothesis through the gateway, code through sandboxed Certo, saved
         to the private store, counted backtests, one submission) and
         `control.research.ResearchSession`.
-  - [ ] M4 part 3: `firm research floor` (runs the session's ticks
-        unattended, logs to a file, stops on owner pause/close) and the first
-        live run on a brief the owner chooses, on real data.
-  - [ ] Researcher: use every instrument/timeframe of the brief (now the
-        first of each); let the model choose among datasets.
-  - [ ] Certo's sandbox on Linux (the DGX): bubblewrap can't open one port
-        only; design it when the research floor moves there.
-  - [ ] M4 loop, part 3: `firm research floor` runs it; first live run on a
-        brief the owner chooses; wire the gateway (OLLAMA_HOST, ledger spend)
-        and the verification desk (`control.research.verification_desk`).
+  - [x] Senior quant (2026-11-20, owner): a web-reading Claude Code
+        subagent proposes briefs (`/senior-quant`); `firm research proposals
+        import|list|show|approve|reject|context`; the owner approves each;
+        outcome-only feedback (DECISIONS).
+  - [x] **Claude Code as the console** (owner, 2026-11-20; docs/CLAUDE_CODE.md):
+        option (a), standing opt-in to read results when asked (DECISIONS);
+        `/firm-status`, `/firm-paper`, `/firm-dashboard`, `/firm-floor`.
+  - [x] Proposals in the dashboard (owner, 2026-11-20): read, approve, reject
+        from the Research view (`/api/proposals`).
+  - [x] `/firm-floor` hands the owner the `firm research floor` command (2026-12-09).
+  - [x] M4 part 3 (2026-12-09): `firm research floor` (`control.floor`):
+        ticks until idle (`--wait` to keep polling), owner pause/close at the
+        next tick, one floor per state root, back-off then exit 1 on repeated
+        failures, log in `<state>/logs/research-floor.log`; researchers see
+        only all-`api` datasets (`real_datasets`). Gateway and verification
+        desk were already wired in `ResearchSession`. Synthetic verdicts:
+        the deployment gate already refuses them (`execution.deploy`,
+        tested); the promotion gate must go through it.
+  - [x] Owner approved the first senior-quant proposal and the first real
+        floor ran (2026-12-12): FAIL at the trial-count check only (results
+        in private/TODO.md).
+  - [x] (2026-12-12) Researcher: the brief's defaults first, 2 backtests by
+        default, defaults submitted unless a variant is clearly better
+        (DECISIONS). Certo gets the brief; list parameters become one number
+        each.
+  - [x] Verifier: an effective number of trials for near-identical variants
+        (2026-12-13, owner asked for the plan and decisions in autonomy;
+        `docs/plans/effective-trials.md`): returns kept per trial, clusters by
+        correlation, two-stage benchmark, null simulations in the tests.
+        Lands when the owner merges its PR.
+  - [x] Effective trials, phase 2 (2026-12-14): `firm state backfill-returns`
+        re-runs a strategy's older trials, counting nothing; returns attached
+        only if the trial ID and the recorded Sharpe match.
+  - [x] `firm state backfill-returns` run on the real state for each strategy
+        (2026-12-14, owner's word; result in private/TODO.md).
+  - [ ] Effective trials, phase 3 (owner decides): re-verify the candidate
+        that failed only on the trial count (it would open its hidden period
+        for the first time).
+  - [x] Researcher: every instrument/timeframe of the brief with data is
+        offered; the model picks one series with the hypothesis, locked in
+        the dossier; datasets ranked clean first, then longest (2026-12-14).
+  - [x] Certo's sandbox on Linux (2026-12-12): no network, two relays to the
+        model (`firm.sandbox.relay`); checked on the DGX with a probe.
+  - [x] **Certo on the DGX, floor on the Mac** (2026-12-12): `scripts/certo-host`
+        (forced command: serve | prepare | fetch), `FIRM_CERTO_SSH` on the Mac,
+        each project copied back after its task. Prepare/fetch checked live
+        over SSH; `serve` not yet (below).
+  - [x] DGX setup done (owner, 2026-12-12): AppArmor profile for bwrap,
+        firm checkout (`uv sync --extra dev`), restricted key and alias; live
+        check verified (Certo on the DGX wrote and tested a project for the
+        Mac's floor). The Mac's settings point the floor there (`FIRM_CERTO_SSH`).
+  - [x] Certo task shortened to the brief's rules (2026-12-14): the
+        drop-reversal dossier closed with no file written (long task, the model
+        stopped calling tools); no trial spent.
+  - [x] Certo without thinking (2026-12-14): research role
+        `reasoning_effort: minimal` (Ollama `think: false`), out-of-time runs
+        resumed up to twice, three code attempts per dossier; generic task
+        verified twice and checked independently.
+  - [ ] Owner: re-run the drop-reversal brief after the short-task PR merges
+        (a new dossier with the same brief; its approval stands).
+  - [x] Strategy contract names the bar times (open_time, close_time, UTC;
+        integer index) (2026-12-14): calendar strategies had no way to see them.
+  - [x] Code sanity run before the first counted backtest (2026-12-14): a
+        strategy whose target never changes on synthetic bars is a failed code
+        attempt (the turn-of-month code held all the time and cost 2 trials).
+  - [x] Research model on the DGX's fast OpenAI-compatible server, Ollama
+        as the fallback (owner, 2026-12-18; docs/CERTO.md section 5): probe,
+        retry on a model failure, gateway fallback, extra sandbox port.
+  - [ ] Owner, on the DGX: `git pull` the firm checkout; add the
+        `qwen4-turing-fast` entries to `~/.config/certo/models_list.yaml` and
+        `models.yaml`, and `FIRM_CERTO_EXTRA_MODEL_URLS` to its
+        `private/certo-mcp.env` (docs/CERTO.md section 5). Until then every
+        Certo task falls back to Ollama.
+  - [x] Sanity run refuses code that fails to load (a disallowed import)
+        as a failed attempt; the contract lists the allowed imports (2026-12-14:
+        the third turn-of-month dossier spent its token budget on failed
+        ticks, 0 trials).
+  - [ ] A tick that fails the same way 3 times re-runs Certo each time: the
+        floor could close the dossier on a repeated non-transient error
+        instead of retrying it.
+  - [x] Verifier: buy-and-hold check (2026-12-14, owner): a long-only
+        strategy must beat holding the instrument (net Sharpe, same bars, size
+        and costs); `benchmark.min_excess_sharpe` 0.0 in `config/verify`.
+  - [ ] A re-run of an approved proposal (`firm research start` with its
+        brief) isn't linked to the proposal, so the senior quant's outcome
+        list misses its verdict (added by hand to the pack on 2026-12-14):
+        add `firm research proposals rerun ID`, a new dossier linked to the
+        same proposal.
+  - [x] Drop-reversal brief re-run (2026-12-14): code verified, verdict FAIL
+        (results in private/TODO.md).
+  - [ ] Moving the whole floor to the DGX (ledger, trial count, OOS vault):
+        a later, separate plan.
+  - [x] Research model: qwen4 (`qwen4:35b-a3b-q4_K_M`) beat `qwen3.8:27b` on
+        the same generic Certo task; the owner switched `config/models.yaml`
+        (2026-12-12; results in private/TODO.md).
   - [ ] Pause or unload researchers when the trading stack needs resources
         (with the scheduler, firm rule 9).
 - [ ] ML jobs on the DGX for researchers (training, model artifacts with
       their training record); capped memory.
-- [ ] Promotion gate (deterministic) + owner veto; invariant test that no
-      agent-facing interface can promote or change the gate.
+- [x] Promotion gate (deterministic) + owner veto; invariant test that no
+      agent-facing interface can promote or change the gate (2026-12-14:
+      `control/promotion.py`, `firm paper promote | veto | promotions`, run by
+      the floor after every pass, decisions to the owner's Telegram).
+- [ ] Paper service hosting several strategies (plan M6 part 2): it reads
+      the promoted strategies from the ledger and runs each with its
+      allocation behind the one risk desk; until then a promoted strategy's
+      paper run is started by hand (`firm paper run`). Design with the owner
+      first: it changes the paper run (execution, risk), not just research.
+      Plan: `docs/plans/paper-service.md` (2026-12-14); owner took the
+      recommendations (veto sells at the next open; separate books added up
+      against limits; H stays separate until its exit check; start
+      automatically at the next bar close). Build in four PRs.
+  - [x] Step 1 (2026-12-14): books per strategy in the ledger
+        (`control/books.py`), kept out of the market account; status shows
+        them.
+  - [x] Step 2 (2026-12-14): risk across books: `Holding.verdict_id` and
+        `RiskState.book_equity_gbp`; a book never holds more than its equity,
+        a strategy sells only its own book's coins, the firm-wide limits see
+        every book together; verdicts without a book decided as before.
+  - [ ] Step 3: `firm paper serve` (deployments from the ledger, shared
+        feeds, isolation, start at next close, sell on veto).
+    - [x] 3a (2026-12-14): `control/deployments.py`, promoted strategies as
+          `DeploymentSpec`s (file found by code hash, class read without
+          running it, market from the report); missing ones listed with why.
+    - [x] 3b (2026-12-14): `MarketAccount` can be a book (verdict,
+          allocation): holdings tagged, `book_equity_gbp`, P&L against its
+          own allocation, unallocated capital counts books.
+    - [x] 3c (2026-12-14): `firm paper serve` (`control/paper_service.py`):
+          `Supervisor` (start, allocation cap per market, retire on veto then
+          stop when flat, isolation, refusals reported once) and the live
+          builder (desks in-process, FX shared, a book, simulator, worker,
+          bars and trade stream per deployment); worker `retire()` / `done()`
+          and an optional book.
+  - [x] Step 4 (2026-12-14): live check on a scratch copy of the state with
+        one deployment (the only passing verdict, promoted in the scratch
+        ledger): book opened at 10% (1,288.24 USD), feeds live, clean stop;
+        restart reused the book; a veto retired and stopped it. Two at once
+        waits for a second passing verdict.
+  - [ ] Owner: start `firm paper serve --market crypto` on the real state
+        (idle until a promotion; detached like H).
+  - [ ] Service follow-ups: the desks on the bus once H is retired (in-process
+        now, so H's bus risk desk isn't contended); one trade stream per
+        instrument shared by deployments (one per deployment now); a failed
+        deployment restarts only with the service.
+- [ ] Gate follow-ups: retire/demote a paper strategy (drift, SPEC); a held
+      verdict is re-checked only by `firm paper promote`; strategies running
+      in paper before the gate (H) aren't in its count.
 - [ ] **Dashboard v1** (owner request 2026-11-17): one web page, two views.
       Research floor: researchers, dossiers, stage, trials vs budget,
       results, live activity log; start, pause, redirect, close, briefs.
@@ -489,6 +632,24 @@ researcher agent, M5 methods library, M6 promotion gate).
   - [ ] When the research manager runs as its own service (not yet: M2
         built it as a library, called in-process), it asks the verification
         desk for backtests over the bus and publishes `trial.recorded`.
+
+## quantlab (owner, 2026-12-12; docs/QUANTLAB.md)
+
+- [x] Claude Code connected (user scope) and the `quantlab-research` skill
+      installed; rules in docs/QUANTLAB.md (optional; nothing
+      machine-specific in the repo).
+- [x] Senior quant: `/senior-quant` adds the firm's own quantlab hypotheses
+      and verdicts (`thefirm-*` families only; read-only) to its context
+      pack (2026-12-12).
+- [ ] Before any firm agent spends quantlab trials: mirror them into the
+      firm's global trial count (a ledger event per quantlab trial, with its
+      family and ID), and decide how a frozen quantlab claim maps to the
+      owner's approval of a proposal.
+- [ ] Researchers using quantlab (firm's own MCP client, `thefirm` client
+      name, `thefirm-*` families): design with the owner first.
+- [ ] quantlab's code sandbox isn't built on the owner's install
+      (`sandbox_run_analysis` refuses model-written code until it is): owner,
+      on the quantlab side.
 
 ## Milestone 7: opportunity scout (after milestone 3)
 

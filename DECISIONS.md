@@ -1447,6 +1447,56 @@ Docker mode (an OpenHands image, internet open by default) or both.
   verifier's trial-count deflation and hidden out-of-sample check exist to
   punish exactly this selection.
 
+## 2026-11-20 — A senior quant proposes briefs; the owner approves them
+
+Owner: "an agent who makes proposals about the briefs ... can be external to
+the sandbox, it can be also Claude Code itself ... inspects the internet ...
+a senior quant trader." Answers to the follow-up questions: outcome-only
+feedback, the owner approves every proposal, run on demand.
+
+- **A Claude Code subagent, web tools only**: the senior quant has
+  WebSearch and WebFetch and nothing that reads files or changes state
+  (firm rule 11: web content is data). It returns YAML; the coding session
+  saves it and `firm research proposals import` checks it strictly. It is
+  outside the firm: it never touches code, data, dossiers or orders.
+- **The owner approves each proposal**: briefs are owner direction (SPEC
+  "Research floor"); approving opens a dossier, and from there the idea is
+  tested like any other.
+- **Outcome-only feedback, a standing opt-in**: Claude Code is a cloud
+  model, so anything about our results it sees leaves the machines (rule
+  9). The owner opted in, once, for this much: per proposal, the dossier's
+  stage, each verdict's outcome and the names of the checks that didn't
+  pass. No metrics, parameters, code, notes or dataset versions. Each export
+  (`context --outcomes`) is an OWNER_COMMAND tagged as private-to-cloud.
+  The real series list (instrument, timeframe, venue) goes too, without
+  versions or dates: it says what can be tested, not what we found.
+- **Verifier check names, not thresholds**: the senior quant knows which
+  checks exist, not their numbers, so it designs for robustness rather than
+  for the bar.
+- **Later**: the same role on a local model inside the firm (milestone 7
+  scout) if it should run unattended.
+
+## 2026-11-20 — Claude Code as the console: a standing opt-in to read results
+
+Owner: "a" (of the three options in docs/CLAUDE_CODE.md), "and build the
+slash commands".
+
+- **What Claude Code may read, when the owner asks**: status, P&L,
+  positions, fills, verdicts, the ledger, the journal and dossiers. This is
+  private data going to a cloud model (rule 9); the owner opted in once,
+  for operating the firm. It replaces nothing in the egress gate: firm
+  agents still run locally, and the senior quant still sees outcomes only.
+- **What it never reads**: agent-written strategy code and its parameters
+  in the private store (a file's hash or its `class` line is enough to
+  launch a verified run), `.env`, the dashboard token.
+- **Paper runs default to the owner's terminal**: `/firm-paper` prepares
+  and checks, then hands over the exact commands, so the run survives the
+  session and loads `.env` (Telegram) itself; `here` runs it in the session
+  with `--no-notify` for short watched runs. Claude Code never loads `.env`.
+- **Slash commands are prompts, not code**: they call the same `firm`
+  commands as the owner, so the deployment gate, the config loader and the
+  ledger enforce the rules whatever a prompt says.
+
 ## 2026-11-20 — `firm data update`: tail-only, two-bar overlap, one dataset per series
 
 Owner asked for a command that downloads and updates the series already in
@@ -1461,3 +1511,399 @@ frozen as its own new dataset version by default, so it is ready for
 Old versions stay valid. `firm data fetch` replaces
 `scripts/download_data.py` for first downloads (the script stays, sharing
 the same code). Gaps inside a series are reported, not yet backfilled.
+
+## 2026-12-09 — `firm research floor`: stop when idle, back off on failures, real data only
+
+The last piece of the research loop (milestone 3, M4 part 3), built while
+the owner was away (owner: "proceed without me, keep the project going").
+
+- **Stops when no dossier is left to run** by default; `--wait` keeps
+  polling for new ones. A finished floor is visible (the process ends)
+  rather than idling for days, and the first runs are watched ones.
+- **Owner direction applies at the next tick**: the floor re-reads the
+  dossier store before every tick, so pause, close and redirect from the
+  CLI or the dashboard need no signal to the running process.
+- **One floor at a time**: a lock in the state root. Two floors would step
+  the same dossiers (and Certo allows one server per workspace anyway).
+- **Failures back off, then stop**: a raising tick (model server or Certo
+  down) is logged and retried after a growing pause; three in a row end the
+  run with exit code 1. The dossier keeps its state and isn't charged a
+  failure note: an outage is not the researcher's result.
+- **Real data only**: the researcher sees only datasets built entirely from
+  `api` captures. The deployment gate already refuses a verdict on synthetic
+  or legacy data, so researching on it would only spend trials (which count
+  for the whole firm) on a strategy that can never trade. `--synthetic-ok`
+  keeps scratch demos possible.
+- **Runs in the owner's terminal**, like paper runs: it takes hours on a
+  local model, so `/firm-floor` hands over the command rather than running
+  it inside a Claude Code session.
+
+## 2026-12-12 — quantlab as a tool: Claude Code first, the firm's code later
+
+The owner runs a research instrument, quantlab, with an MCP server, and
+asked the firm to use it ("one of the infinite tools you can use"). Rules
+in docs/QUANTLAB.md.
+
+- **Optional, and nothing machine-specific in the repo** (owner,
+  2026-12-12): the repo is public and not everyone runs quantlab; whoever
+  wants it installs it on their own infrastructure. The MCP server and the
+  skill are registered at user scope, and the owner's connection details
+  live in `private/`, so public docs name no hosts or machines.
+- **Claude Code first**: only Claude Code uses it for now.
+- **Two records, not merged yet**: quantlab counts its trials per family in
+  its own ledger; the firm's deflated Sharpe counts only the firm's trials.
+  As long as only Claude Code reads quantlab, and trials there are spent
+  only on the owner's yes, that is acceptable. Before any firm agent spends
+  quantlab trials (senior quant or researchers), they must be mirrored into
+  the firm's global count (firm rule 5): TODO.md.
+- **Only the firm's own results** (owner, 2026-12-12): quantlab is one MCP
+  server shared by several client apps. The firm names itself (client
+  `thefirm-claude-code`, families `thefirm-*`) and uses only results from
+  those families; other clients' hypotheses and verdicts are never evidence
+  for the firm, even though list tools return them.
+- **Evidence, not a gate**: a quantlab verdict can shape a brief; only the
+  firm's verifier decides whether a strategy reaches paper trading.
+
+## 2026-12-12 — The researcher tests the brief's defaults first, and few variants
+
+The first real research run (a senior-quant brief, BTC daily) passed every
+check but the trial count: its six research backtests were near-copies of
+one strategy (research Sharpe 1.00 to 1.15), and they doubled the firm's
+global trial count, which raised the bar the strategy then failed. Owner
+chose to fix the researcher first (2026-12-12); the verifier's threshold
+stays as it is.
+
+- **Defaults first**: Certo now gets the brief and is told to use its
+  parameter defaults as `default_params`; the researcher's first backtest
+  runs them, read from the source with `ast.literal_eval` (never run).
+- **Two backtests by default** (`--backtests`, was 6): the defaults, then
+  one variant the model proposes.
+- **The defaults are submitted unless a variant is clearly better**: higher
+  research Sharpe by more than 0.25. Choosing the best of many variants is
+  the selection the trial-count check exists to punish; a well-argued brief
+  should stand or fall on its own defaults.
+- Not changed: the deflated-Sharpe minimum (0.95) and how trials are
+  counted. Counting an "effective" number of trials for near-identical
+  variants (as the method's authors suggest) would be a verifier change:
+  TODO, to justify on many trials and approve before any code.
+
+## 2026-12-12 — Certo's sandbox on Linux: no network, relays to the model
+
+**Context.** Certo moves to the DGX next (owner, 2026-12-12: Certo on the
+DGX, the research floor stays on the Mac). On macOS the firm's sandbox
+opens only the model's port; bubblewrap can't do that (it shares the
+network or unshares it whole), which is why Certo was macOS only.
+
+**Decision.** On Linux Certo gets no network at all (`--unshare-all`, its own
+loopback only) and reaches the model server through two relays of the firm's
+(`firm.sandbox.relay`, standard library only): inside, on
+`127.0.0.1:<model port>`; outside, from a Unix socket in Certo's private
+temporary folder to the model server. The launcher takes the inside address
+from `FIRM_CERTO_MODEL_URL`. Hidden folders are empty tmpfs remounted
+read-only, so a write there fails instead of vanishing.
+
+**Rejected.** Certo's own Docker execution: Certo has no setting for the
+container's network, so its agent would reach the internet. `socat` for
+the relays: a new system dependency for a few dozen lines of asyncio.
+
+## 2026-12-12 — Research model: qwen4:35b-a3b
+
+**Context.** The owner asked to try qwen4 (`qwen4:35b-a3b-q4_K_M`, a
+mixture-of-experts model) for Certo, and prefers reliability over speed.
+
+**Measured.** The same generic Certo task (two pandas indicators with tests,
+no strategy data), through the firm's sandboxed Certo, two rounds, each
+result checked against an independent implementation:
+
+| | qwen4 | qwen3.8 |
+| --- | --- | --- |
+| Verified and correct | 2 of 2 | 1 of 2 (the other: tool calls as text, no code) |
+| Time | 7.6, 6.6 min | 3.0 (gave up), 6.9 min |
+| Tokens, in | 426k, 504k | 153k, 122k |
+
+**Decision** (owner). The research role moves to qwen4. It isn't faster: it
+works in more steps and tokens, which are local and cost nothing. Two runs
+each is a small sample; the real dossiers will show more.
+
+## 2026-12-12 — Certo on the DGX for a floor on the Mac: SSH, three verbs, copy back
+
+**Context.** The owner wants Certo next to the models on the DGX, the
+research floor staying on the Mac (its ledger, trial count and OOS vault
+don't move). Certo's MCP tools can't return file contents.
+
+**Decision.** The DGX runs `scripts/certo-host` as an SSH key's forced
+command, which accepts only `serve` (the sandboxed MCP server on stdio),
+`prepare <project>` and `fetch <project>` (a tar of the project without its
+environment or Certo's checkpoints). The floor sets `FIRM_CERTO_SSH`, prepares
+there, and after each task copies the project into the Mac's private store,
+which stays the copy the firm reads and verifies (extracted with tarfile's
+`data` filter: no absolute paths, links or escapes). The Mac still names the
+model on every task and records it in its ledger. `serve` starts Certo through
+`firm.models.certo.serve_stdio`, so only `firm.models` starts Certo (rule 8).
+
+**Rejected.** Certo 0.2.4's own forced-command key (`certo mcp` unsandboxed,
+no way to fetch files); a shared folder between the machines (a network
+filesystem for private code, and two writers).
+
+## 2026-12-13 — Effective number of trials: near-identical trials deflated as one
+
+**Context.** The deflated Sharpe assumes independent trials. A researcher's
+nudged variants of one idea correlate almost perfectly, yet each raised the
+bar as a new idea, so every strategy paid for all earlier variants. The
+owner asked for a plan and let Claude Code decide in autonomy, for review in
+the PR (plan: `docs/plans/effective-trials.md`).
+
+**Decision.** With `trials.effective` in the verifier config, trials are
+clustered by the correlation of their per-bar returns (complete linkage at
+0.9, at least 100 shared bars, same bar frequency), and SR0 is the expected
+best of the clusters plus the expected best of the largest cluster's variants
+(pooled within-cluster variance). Trials without stored returns are their own
+cluster. Every trial is still counted (rule 5); the report keeps the raw-count
+numbers next to the effective ones. The verifier now keeps each trial's
+returns, write-once and hash-checked, in its state.
+
+**Why.** Clustering is the method López de Prado (2019) proposes for this;
+complete linkage at a fixed threshold is deterministic (the verdict ID is the
+report's hash), and families measured from returns can't be gamed by
+declaring them. The second SR0 term came from measurement: without it, pure
+noise passed 12% of searches over twenty variants of one idea; with it,
+4.75% over 2,000 searches (a single trial: 4.6%).
+
+**Rejected.** Families declared by the agent (gameable); per-market or
+per-strategy-name counts (gameable, ignores correlation); lowering min DSR
+(weakens the gate instead of measuring better); ONC with k-means (random
+restarts, not reproducible without more machinery); an eigenvalue-based
+effective N (no published use with the DSR).
+
+## 2026-12-14 — The researcher tests one series of the brief, chosen with the hypothesis
+
+**Context.** A brief lists instruments and timeframes; the researcher used
+only the first of each, and took the dataset with the most rows, tie-broken by
+version name (which once picked a version still holding a bad bar).
+
+**Decision.** The researcher shows the model every series of the brief that a
+dataset holds (bars and venue), and the model names one with its hypothesis;
+an unusable answer falls back to the first. The series and its dataset are
+locked in a dossier note before any backtest. Datasets rank clean first
+(every bar file went through the data-quality rule), then most rows.
+
+**Why one series, not all.** Every extra series is more counted trials and,
+on submission, another hidden period opened (each a trial): testing a
+strategy on every series of a broad brief would raise the bar for every
+strategy the firm verifies. Choosing before any backtest, from data facts
+only (bars, venue), is not selection on results. The model chooses because
+the series is part of the idea (a daily trend versus an intraday effect).
+
+**Rejected.** Every series (trials, openings); a series chosen by backtest
+(selection on results); the most bars across timeframes (always the finest
+timeframe, whatever the idea).
+
+## 2026-12-14 — Methods library: a public YAML of cards, full-text search, in the prompt
+
+**Context.** Plan M5: researchers should work from published methods
+(SPEC "Research floor": methods, not answers; out-of-scope families listed).
+
+**Decision.** `src/firm/research/methods.yaml`, in the repo because it is
+generic and public: one card per method (family, idea, how the firm can test
+it long-only on one series, pitfalls, references), untestable methods kept
+with the reason, and the out-of-scope families. A deterministic word-overlap
+search puts the top three testable cards for the brief into the hypothesis
+prompt; `firm research methods` shows them to the owner. The first cards were
+written by Claude Code from well-known publications; the owner reviews any
+addition.
+
+**Rejected.** Embeddings or a vector store (a new dependency for a dozen
+cards); letting the researcher browse the web (rule 11: web content stays with
+the sandboxed scout and the senior quant); keeping it in the private store
+(nothing in it is private).
+
+## 2026-12-14 — The promotion gate: a ledger decision now, the paper service later
+
+**Context.** SPEC "Research floor" step 5: a verified strategy goes to paper by
+itself if its correlation with strategies in paper is below the limit and
+there is room; the owner is notified and can veto. The paper run hosts one
+strategy, started by hand.
+
+**Decision.** The gate is deterministic code in the composition root
+(`control/promotion.py`), run by the floor after every passing verdict and by
+the owner with `firm paper promote`. Each decision is a PROMOTION event;
+who is in paper is read from the ledger (promoted, not vetoed). Correlation
+uses the verifier's stored in-sample returns (kept since the effective trial
+count), compounded onto the coarser bars across timeframes. Anything the gate
+can't establish (synthetic data, unknown returns, too few shared bars) holds
+the strategy, with why; nothing is promoted on a guess. A gate that fails is
+recorded as a hold and never undoes the verdict. Running the promoted
+strategy stays a hand-started `firm paper run` until the paper service hosts
+several strategies behind one risk desk (plan M6 part 2), which changes
+execution and risk and so is designed with the owner first.
+
+**Rejected.** Starting a paper run from the research floor now (a second
+process path into execution, before the multi-strategy service and its
+shared risk exist); promoting when correlation is unknown.
+
+## 2026-12-14 — The paper service: one process, a book per strategy, one risk desk
+
+**Context.** The promotion gate decides who is in paper; each strategy still
+needs a hand-started `firm paper run` with a market-level account. Plan:
+`docs/plans/paper-service.md`.
+
+**Decision (owner, 2026-12-14, taking the recommendations).** One `firm paper
+serve` hosts every promoted strategy, each with its own book at the gate's
+allocation, behind the one risk desk (existing limits on the sum of books, plus
+a per-strategy cap). A promoted strategy starts automatically at its next bar
+close; a veto sells its position at the next bar's open. Two strategies on one
+instrument keep separate books whose positions add up against the instrument
+limit (the later order is shrunk). H keeps its own run until its exit check,
+then is retired.
+
+**Rejected.** A shared book for all strategies (no per-strategy P&L or drift);
+refusing promotions on an instrument already traded (the risk desk already
+bounds the total); waiting for the owner to confirm each start (the SPEC's gate
+is automatic, with the veto after).
+
+## 2026-12-14 — Certo gets the brief's rules, not the whole brief
+
+**Context.** The drop-reversal dossier (the first brief from the second
+senior-quant round) closed without code: in two Certo tasks the local model
+(qwen4) changed no file, first spending its 20 minutes writing without a tool
+call, then writing tool calls as text. Its task was about 9,000 characters: the
+contract, the hypothesis, the rationale, and the whole brief with its essay on
+the edge, costs and sources.
+
+**Decision.** The Certo task carries the contract, the hypothesis (capped) and
+the brief's title and "Rules to test" paragraph only (`agent.code_brief`; a
+brief without that paragraph is sent capped). The rationale and sources stay
+in the dossier for the owner and the hypothesis step. For that dossier the
+task drops to about 3,300 characters. No trial was spent by the failure.
+
+**Rejected.** More code attempts (the same long task fails the same way);
+another model (qwen4 won the comparison on shorter tasks).
+
+## 2026-12-14 — Certo's research model runs without thinking; out-of-time runs are resumed
+
+**Context.** The drop-reversal brief failed to get code three times: qwen4
+wrote for 20 minutes (27-30k tokens) without a tool call, even after the task
+was cut to 3,000 characters. Certo sends Ollama no reasoning setting by
+default, and qwen4 then thinks (measured: 100 characters of thinking for a
+one-word reply; none with `think: false`). Through LiteLLM, Ollama gets
+`think: true` for the efforts low/medium/high and `think: false` for any other.
+
+**Decision (owner, 2026-12-14: "try the reasoning effort change").** The
+research role in `config/models.yaml` sets `reasoning_effort: minimal`, sent
+with every Certo task and resume, so the model writes code without thinking
+first. Measured on the generic ATR/Donchian task through the firm's sandboxed
+Certo on the DGX: verified twice (258 s and 500 s), both correct against an
+independent implementation, against 386-450 s with thinking. A task that runs
+out of time is resumed (it keeps its context) up to twice before the attempt
+counts as failed, and a dossier gets three code attempts instead of two
+(owner: "increase the amount of looping").
+
+**Rejected.** A longer time limit alone (the thinking runs used all of it);
+another model (qwen4 won the comparison).
+
+## 2026-12-14 — The strategy contract names the bar times
+
+**Context.** The strategy contract Certo gets listed the bars' columns as
+open, high, low, close, volume. A calendar strategy (turn of the month) needs
+the bar times: the first attempt held all the time, and the re-run's code
+twice required a DatetimeIndex, which the backtester doesn't give (the sanity
+run refused both). The bars have a plain integer index and `open_time` and
+`close_time` columns in UTC, in research, verification and paper alike.
+
+**Decision.** The contract says so, and tells the model to use those columns
+for any calendar or time-of-day rule and never to rely on the index.
+## 2026-12-14 — A sanity run between Certo and the first counted backtest
+
+**Context.** The turn-of-the-month dossier's code passed Certo's own tests but
+held the instrument all the time (exposure 100%, one entry in seven years,
+parameters with no effect): two counted trials judged buy and hold instead of
+the idea, which stayed untested. Certo's tests check what the model thought of
+testing, not that the rules are there.
+
+**Decision.** After a verified Certo run, the research session runs the new
+strategy in the sandbox, with its default parameters, on 3,000 synthetic bars
+of the dossier's timeframe (regimes up and down; no real data, so no trial).
+A target that never changes, or a strategy that raises, is a failed code
+attempt with the reason, and the researcher asks Certo again. Checked on the
+real files: the turn-of-month code is refused ("always 1"), the
+downside-momentum one passes.
+
+**Rejected.** A required test in Certo's task (written by the same model that
+missed the rule); a check in the verifier (by then the trials are spent);
+comparing exposure with the brief's expected trades (briefs are free text, and
+a rule can trade more or less than estimated and still be the rule).
+## 2026-12-14 — Verifier: a long-only strategy must beat buy and hold
+
+**Context.** The downside-momentum strategy (long BTC about 91% of the time,
+flat after big drops) passed cost realism and parameter sensitivity and failed
+only the trial count, yet holding BTC over the same bars had a higher Sharpe,
+a smaller drawdown and a larger return. The senior quant suggested a
+buy-and-hold comparison; the owner asked for it.
+
+**Decision.** A new in-sample check, `buy_and_hold`, after cost realism: the
+candidate's in-sample Sharpe net of costs must be strictly above that of
+holding the instrument over the same bars at the same size, paying the same
+cost to enter, plus `benchmark.min_excess_sharpe` (0.0, a placeholder like the
+other thresholds, in `config/verify/default.yaml`). Matching holding adds
+nothing, so it fails. Without the config block the check isn't run, so older
+configs judge as before. The report shows both Sharpes, drawdowns and returns.
+
+**Why Sharpe.** The firm compares candidates and sizes them by risk; a
+long-only, single-instrument rule whose risk-adjusted return is below holding
+is dominated by holding. Low-exposure strategies are judged the same way: if
+being out of the market most of the time doesn't pay better per unit of risk,
+holding is simpler.
+
+**Rejected.** Excess return without risk (rewards leverage-like exposure);
+an information ratio of the excess returns (noisier on the in-sample window,
+and harder to read next to the other checks); a margin above zero before
+there are real verdicts to calibrate it on.
+
+## 2026-12-14 — Sanity run: a strategy that fails to load is a failed attempt
+
+**Context.** The third turn-of-the-month dossier's code imported `calendar`,
+which the sandbox refuses. The sanity run caught exceptions from `signals()`
+only, so the load error escaped and failed the floor's tick; each retried tick
+asked Certo for the code again from the start, and the dossier closed on its
+token budget (10M) with no trial spent and no code kept. The contract told
+Certo it could import "the standard library", which wasn't true.
+
+**Decision.** A load failure (a disallowed import, a syntax error, no such
+class) is the code's fault: `code_sanity` returns it as the reason for a
+failed code attempt, like an exception in `signals()`. Failures of the
+sandbox itself still propagate. The contract now lists the allowed imports,
+taken from the sandbox's own policy, and names `calendar` as refused.
+
+**Rejected.** Allowing `calendar` (the allow-list is a security boundary;
+pandas timestamps cover every calendar rule); retrying a failed tick from the
+code step (a retried tick is for transient failures, and this one wasn't).
+
+## 2026-12-18 — Research model: the fast server first, Ollama as the fallback
+
+**Context.** The owner runs the same qwen4 on a faster OpenAI-compatible
+server on the DGX (port 8001, about 110 tokens a second; a one-word answer in
+0.8 s, against 16 s on Ollama) and asked for it to be the research model, with
+Ollama as the fallback when it doesn't answer or errors.
+
+**Decision.** `config/models.yaml`: the research role is `openai_local`
+`qwen4` (effort `none`) with a one-level `fallback` (Ollama, effort
+`minimal`); `openai_local` is a local provider. Certo tasks name the fast
+model by its entry in Certo's models file (Certo's MCP takes no address from
+a client; Certo 0.2.7). The fallback is named by its LiteLLM id on the
+launcher's default server, so it needs no models file, and an older Certo
+runs on it alone. Before each task the floor probes the fast server; a run
+that ends because of its model (state `error`, no verdict, `stuck`) or that
+Certo refuses runs again on Ollama; verdicts about the code never do. The
+gateway (the researcher's own calls) tries the role's model, then its
+fallback, both logged; egress refusals are never routed around. Certo's
+sandbox opens extra model ports only from one explicit setting
+(`FIRM_CERTO_EXTRA_MODEL_URLS`).
+
+**Rejected.** Certo's own escalation ladder (`escalate`): the firm keeps it
+off so no ladder can climb to a cloud model, and it climbs on failed
+verification, not on a dead server. Two Certo servers, one per model (one
+server per workspace is a rule). Reading the extra ports from Certo's models
+file (it may list cloud servers, whose ports would open). Sticky fallback for
+the rest of a floor run (the probe makes a dead server cheap to skip, and the
+fast one comes back on its own).
+

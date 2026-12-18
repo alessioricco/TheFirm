@@ -116,7 +116,7 @@ an invariant test to make other work pass: stop and ask.
 - Certo (owner, 2026-11-19): the firm starts Certo's MCP server itself with
   the launcher `scripts/certo-mcp` (stdio, no Claude Code in between), **on
   the Mac**, with the DGX's Ollama as its model server (research role
-  `qwen3.8:27b`), rooted in the private store (`<data root>/research/certo`).
+  `qwen4:35b-a3b-q4_K_M` since 2026-12-12), rooted in the private store (`<data root>/research/certo`).
   Machine-specific settings in the git-ignored `private/certo-mcp.env`.
   Setup and rules: `docs/CERTO.md`. Never expose `certo mcp` or
   `certo serve` as a network port (no authentication), and never give it a

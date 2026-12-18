@@ -160,7 +160,12 @@ def venue_rules(
 def paper_account(
     ledger: Ledger, market: str, venue: str
 ) -> tuple[dict[str, Decimal] | None, list[Fill]]:
-    """The account's opening balances (None if never opened) and every fill since."""
+    """The account's opening balances (None if never opened) and every fill since,
+    leaving out the fills of strategies that trade from their own book
+    (`control.books`)."""
+    from firm.control.books import book_verdicts
+
+    in_books = book_verdicts(ledger)
     opening: dict[str, Decimal] | None = None
     fills: list[Fill] = []
     for e in ledger.read():
@@ -172,7 +177,11 @@ def paper_account(
         ):
             opening = {c: Decimal(v) for c, v in p["balances"].items()}
             fills = []  # an account opened again starts over
-        elif e.event_type is LedgerEventType.FILL and p.get("venue") == venue:
+        elif (
+            e.event_type is LedgerEventType.FILL
+            and p.get("venue") == venue
+            and p.get("verdict_id") not in in_books
+        ):
             fills.append(Fill.model_validate(p))
     return opening, fills
 

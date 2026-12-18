@@ -40,6 +40,10 @@ class EgressRefused(PermissionError):
     """The egress gate refused the call; nothing was sent."""
 
 
+class _Unavailable(Exception):
+    """A local model with no adapter here (its host isn't set): try the fallback."""
+
+
 @dataclass(frozen=True)
 class Target:
     """A model on a provider: a role's model from config, or an explicit one
@@ -108,9 +112,42 @@ class ModelGateway:
         count against that dossier's budget (read back from the ledger)."""
         if not isinstance(tag, DataTag):
             raise TypeError("tag must be a DataTag (public or private)")
-        if target is None:
-            ref = self.config.roles[role]  # type: ignore[index]
-            target = Target(ref.provider, ref.model)
+        if target is not None:
+            return self._call(role, messages, tag, target, opt_in, dossier_id)
+        ref = self.config.roles[role]  # type: ignore[index]
+        if ref.fallback is None:
+            return self._call(
+                role, messages, tag, Target(ref.provider, ref.model), opt_in, dossier_id
+            )
+        # the role's model first, its fallback when that fails or has no adapter
+        # (owner, 2026-12-18); a refusal by the gate itself is never routed around
+        try:
+            return self._call(
+                role, messages, tag, Target(ref.provider, ref.model), opt_in, dossier_id,
+                fallback=True,
+            )  # fmt: skip
+        except _Unavailable:
+            pass
+        except EgressRefused:
+            raise
+        except Exception:  # logged by _call; the fallback is tried
+            pass
+        backup = ref.fallback
+        return self._call(
+            role, messages, tag, Target(backup.provider, backup.model), opt_in, dossier_id
+        )
+
+    def _call(
+        self,
+        role: str,
+        messages: Sequence[Message],
+        tag: DataTag,
+        target: Target,
+        opt_in: OwnerOptIn | None,
+        dossier_id: str | None,
+        *,
+        fallback: bool = False,
+    ) -> Completion:
         now = self.clock()
         local = target.provider in self.config.egress.local_providers
         record: dict[str, Any] = {
@@ -130,6 +167,8 @@ class ModelGateway:
         refusal = self._refusal(target, local, tag, opt_in, now)
         if refusal:
             self._log("refused", record | {"refusal": refusal}, f"model call refused: {refusal}")
+            if fallback and target.provider not in self.providers and local:
+                raise _Unavailable(refusal)  # a local server not configured here
             raise EgressRefused(refusal)
         started = time.monotonic()
         try:

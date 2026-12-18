@@ -11,6 +11,7 @@ import sys
 from collections.abc import Callable, Sequence
 from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 from firm import __version__
 
@@ -167,7 +168,7 @@ def _cmd_verify(args: argparse.Namespace) -> int:
     from firm.verify.state import state_root
 
     path_str, _, class_name = args.strategy.rpartition(":")
-    if not class_name:
+    if not path_str or not class_name:
         print("--strategy must be PATH:CLASS", file=sys.stderr)
         return EXIT_ERROR
     state = state_root(args.state_root)
@@ -219,6 +220,155 @@ def _verify_file(  # type: ignore[no-untyped-def]
         sink=LedgerSink(Ledger(ledger_path(state_root(args.state_root)))),
         sandbox=args.sandbox,
     )
+
+
+def _cmd_paper_serve(args: argparse.Namespace) -> int:
+    import asyncio
+
+    from firm.control.paper_service import PaperService
+    from firm.data.store import data_root
+    from firm.verify.state import state_root
+
+    state = state_root(args.state_root)
+    service = PaperService(
+        config_root=Path(args.config),
+        jurisdiction=args.jurisdiction,
+        market=args.market,
+        data_root=data_root(args.root),
+        state_root=state,
+        lookback=args.lookback,
+        poll_seconds=args.poll_seconds,
+        examples=Path(__file__).resolve().parents[3] / "examples" / "strategies",
+        seconds=args.hours * 3600 if args.hours else None,
+        log=_tee_log(state, f"paper-serve-{args.market}.log"),
+        notifier=_owner_notifier(args.no_notify),
+    )
+    return asyncio.run(service.run())
+
+
+def _cmd_paper_promote(args: argparse.Namespace) -> int:
+    from firm.control.promotion import PromotionError, run_gate
+    from firm.core.config import load_research_config
+    from firm.data.store import data_root
+    from firm.ledger.sink import LedgerSink, ledger_path
+    from firm.ledger.store import Ledger
+    from firm.notify.alerts import AlertingSink, Outbox
+    from firm.verify.state import state_root
+
+    state = state_root(args.state_root)
+    ledger = Ledger(ledger_path(state))
+    sink: Any = LedgerSink(ledger)
+    notifier = _owner_notifier(False)
+    outbox = None
+    if notifier is not None:
+        from firm.core.config import load_notify
+
+        notify_cfg = load_notify(Path(args.config))
+        outbox = Outbox(notifier, sink, notify_cfg)
+        sink = AlertingSink(sink, outbox, notify_cfg)
+    try:
+        decision = run_gate(
+            args.verdict,
+            state=state,
+            data_root=data_root(args.root),
+            ledger=ledger,
+            sink=sink,
+            gate=load_research_config(Path(args.config)).promotion,
+        )
+    except PromotionError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    if outbox is not None:
+        import asyncio
+
+        asyncio.run(outbox.drain())
+    print(f"{decision.outcome.upper()}  {decision.strategy_id} ({decision.verdict_id})")
+    for r in decision.reasons:
+        print(f"  {r}")
+    for v, c in decision.correlations.items():
+        print(f"  correlation with {v}: {'unknown' if c is None else f'{c:.2f}'}")
+    if decision.outcome == "promoted":
+        print(f"  allocation: {decision.allocation_pct:g}% of paper capital")
+        print(f"  veto: firm paper veto {decision.verdict_id} --reason '...'")
+    return 0
+
+
+def _cmd_paper_veto(args: argparse.Namespace) -> int:
+    from firm.control.promotion import PromotionError, veto
+    from firm.ledger.sink import LedgerSink, ledger_path
+    from firm.ledger.store import Ledger
+    from firm.verify.state import state_root
+
+    ledger = Ledger(ledger_path(state_root(args.state_root)))
+    try:
+        strategy = veto(args.verdict, ledger=ledger, sink=LedgerSink(ledger), reason=args.reason)
+    except PromotionError as exc:
+        print(f"refused: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"vetoed: {strategy} ({args.verdict}) is out of paper")
+    return 0
+
+
+def _cmd_paper_promotions(args: argparse.Namespace) -> int:
+    from firm.control.promotion import paper_strategies
+    from firm.core.domain import LedgerEventType
+    from firm.ledger.sink import ledger_path
+    from firm.ledger.store import Ledger
+    from firm.verify.state import state_root
+
+    path = ledger_path(state_root(args.state_root))
+    if not path.is_file():
+        print("no ledger yet: no promotions")
+        return 0
+    ledger = Ledger(path)
+    in_paper = paper_strategies(ledger)
+    print(f"in paper: {len(in_paper)}")
+    for v, strategy in in_paper:
+        print(f"  {v}  {strategy}")
+    print("decisions:")
+    for e in ledger.read():
+        if e.event_type is LedgerEventType.PROMOTION or (
+            e.event_type is LedgerEventType.OWNER_COMMAND
+            and e.payload.get("kind") == "veto_promotion"
+        ):
+            print(f"  {e.recorded_at:%Y-%m-%d %H:%M}  {e.reason}")
+    return 0
+
+
+def _cmd_state_backfill(args: argparse.Namespace) -> int:
+    from firm.data.store import data_root
+    from firm.sandbox.client import SandboxError
+    from firm.verify.backfill import backfill_returns
+    from firm.verify.state import state_root
+
+    path_str, _, class_name = args.strategy.rpartition(":")
+    if not path_str or not class_name:
+        print("--strategy must be PATH:CLASS", file=sys.stderr)
+        return EXIT_ERROR
+    try:
+        done = backfill_returns(
+            strategy_path=Path(path_str),
+            class_name=class_name,
+            data_root=data_root(args.root),
+            config_root=Path(args.config),
+            jurisdiction=args.jurisdiction,
+            market=args.market,
+            state=state_root(args.state_root),
+            verifier_name=args.verifier,
+            sandbox=args.sandbox,
+            dry_run=args.dry_run,
+        )
+    except SandboxError as exc:
+        print(f"sandbox failed, nothing attached: {exc}", file=sys.stderr)
+        return 2
+    if not done:
+        print("no recorded trial of this strategy")
+    for b in done:
+        print(f"  {b.status:<14} {b.trial_id}  {b.detail}")
+    attached = sum(b.status == "attached" for b in done)
+    verb = "would attach" if args.dry_run else "attached"
+    print(f"{verb} returns to {attached} of {len(done)} trial(s); no trial counted")
+    return 0
 
 
 def _cmd_state_show(args: argparse.Namespace) -> int:
@@ -882,13 +1032,29 @@ def build_parser() -> argparse.ArgumentParser:
 
     add_data_store_parsers(data)
 
-    state = sub.add_parser("state", help="verifier state (read-only)").add_subparsers(
-        dest="state_cmd"
-    )
+    state = sub.add_parser("state", help="verifier state").add_subparsers(dest="state_cmd")
     show = state.add_parser("show", help="trials, out-of-sample openings, reports")
     show.add_argument("--state-root", help="default $FIRM_STATE_ROOT or ./state")
     show.add_argument("--json", action="store_true")
     show.set_defaults(func=_cmd_state_show)
+    bf = state.add_parser(
+        "backfill-returns",
+        help="returns for older trials of one strategy (re-runs them; counts nothing)",
+    )
+    bf.add_argument("--strategy", required=True, help="PATH:CLASS (the code the trials ran)")
+    bf.add_argument("--market", required=True, help="market profile name")
+    bf.add_argument("--dry-run", action="store_true", help="report only, attach nothing")
+    bf.add_argument(
+        "--sandbox",
+        action="store_true",
+        help="run the strategy in the sandbox (always on for the private store)",
+    )
+    bf.add_argument("--jurisdiction", default="uk")
+    bf.add_argument("--config", default="config")
+    bf.add_argument("--verifier", default="default")
+    bf.add_argument("--root", help="data store")
+    bf.add_argument("--state-root", help="default $FIRM_STATE_ROOT or ./state")
+    bf.set_defaults(func=_cmd_state_backfill)
 
     led = sub.add_parser("ledger", help="the append-only ledger").add_subparsers(dest="ledger_cmd")
     for name, func, text in (
@@ -979,6 +1145,35 @@ def build_parser() -> argparse.ArgumentParser:
     watch.set_defaults(func=_cmd_feed_watch)
 
     paper = sub.add_parser("paper", help="paper trading").add_subparsers(dest="paper_cmd")
+    srv = paper.add_parser("serve", help="every promoted strategy on paper, each from its own book")
+    srv.add_argument("--market", required=True, help="market profile, e.g. crypto")
+    srv.add_argument("--lookback", type=int, default=200, help="bars of history (default 200)")
+    srv.add_argument("--hours", type=float, help="stop after this long (default: until Ctrl-C)")
+    srv.add_argument(
+        "--poll-seconds", type=float, default=60.0, help="how often it re-reads the promotions"
+    )
+    srv.add_argument("--no-notify", action="store_true", help="no alerts to the owner")
+    srv.add_argument("--jurisdiction", default="uk")
+    srv.add_argument("--config", default="config")
+    srv.add_argument("--root", help="data store")
+    srv.add_argument("--state-root", help="state and ledger (default $FIRM_STATE_ROOT or ./state)")
+    srv.set_defaults(func=_cmd_paper_serve)
+    pro = paper.add_parser(
+        "promote", help="run the promotion gate on a passing verdict (owner; also automatic)"
+    )
+    pro.add_argument("verdict", help="verdict ID (v-...) with a report in <state>/reports")
+    pro.add_argument("--config", default="config")
+    pro.add_argument("--root", help="data store")
+    pro.add_argument("--state-root", help="verifier state and ledger")
+    pro.set_defaults(func=_cmd_paper_promote)
+    vet = paper.add_parser("veto", help="take a promoted strategy out of paper (owner)")
+    vet.add_argument("verdict", help="verdict ID (v-...) of the promoted strategy")
+    vet.add_argument("--reason", required=True)
+    vet.add_argument("--state-root", help="ledger")
+    vet.set_defaults(func=_cmd_paper_veto)
+    pls = paper.add_parser("promotions", help="strategies in paper and the gate's decisions")
+    pls.add_argument("--state-root", help="ledger")
+    pls.set_defaults(func=_cmd_paper_promotions)
     pst = paper.add_parser(
         "status", help="accounts, runs, feeds, halts and P&L, from the ledger (read-only)"
     )

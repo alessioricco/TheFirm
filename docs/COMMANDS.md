@@ -310,13 +310,42 @@ Exit code: 0 pass, 1 fail, 2 unverified (including a sandbox that failed), 3 err
 
 ### firm state show
 
-The verifier's state, read-only: trials counted, out-of-sample openings,
+The verifier's state (read-only): trials counted, out-of-sample openings,
 reports.
 
 | Option | Meaning |
 | --- | --- |
 | `--state-root` | state folder |
 | `--json` | machine-readable output |
+
+### firm state backfill-returns
+
+Gives a strategy's older trials their per-bar returns, which the effective
+trial count clusters on (`docs/plans/effective-trials.md`, phase 2). Each
+recorded trial of the strategy is run again on the windows its recording path
+uses. Its returns are attached only when the recomputed trial ID **and** the
+recorded Sharpe both match. **No trial is counted.** Trials it can't
+reproduce are listed and left alone (`no_match`, `sharpe_differs`); OOS
+openings have no Sharpe and stay alone (`no_sharpe`).
+
+```bash
+uv run firm state backfill-returns --dry-run \
+    --strategy examples/strategies/ma_crossover.py:MovingAverageCrossover --market crypto
+uv run firm state backfill-returns \
+    --strategy data/research/strategies/d-001/strategy-xxxxxxxxxxxx.py:MyStrategy --market crypto
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--strategy` | `PATH:CLASS`, the code the trials ran (another version matches nothing) |
+| `--market` | market profile (costs, calendar) |
+| `--dry-run` | report what would be attached, attach nothing |
+| `--sandbox` | run the strategy in the sandbox (always on for the private store) |
+| `--jurisdiction` | default `uk` |
+| `--config` | config folder (default `config`) |
+| `--verifier` | verifier config (default `default`) |
+| `--root` | data store |
+| `--state-root` | state folder |
 
 ## firm ledger
 
@@ -457,6 +486,85 @@ record its stop still shows as "running (last start has no stop)".
 
 ```bash
 uv run firm paper status
+```
+
+### firm paper serve
+
+Runs every strategy the promotion gate put in paper and the owner didn't
+veto (`firm paper promotions`), each from its own book: opened once at its
+allocation and rebuilt from its own fills on a restart. It re-reads the
+promotions every `--poll-seconds`: a new one starts (its first decision is at
+its next bar close; refused, with why, if strategy allocations would exceed
+the market's `paper_allocation_pct`); a vetoed one sells at the next open and
+stops once flat; one that fails is stopped and the others keep trading. One
+risk desk sees every book together. The desks run in-process, not on the
+bus, while a single `firm paper run` (H) uses the bus; H's holdings are
+outside this service's risk desk until H is retired. Logs to
+`<state>/logs/paper-serve-<market>.log`.
+
+| Option | Meaning |
+| --- | --- |
+| `--market` | market profile, e.g. `crypto` |
+| `--lookback` | bars of history per strategy (default 200) |
+| `--hours` | stop after this long (default: until Ctrl-C) |
+| `--poll-seconds` | how often it re-reads the promotions (default 60) |
+| `--no-notify` | no alerts to the owner |
+| `--jurisdiction`, `--config`, `--root`, `--state-root` | as for `firm paper run` |
+
+```bash
+caffeinate -is uv run firm paper serve --market crypto
+tail -f state/logs/paper-serve-crypto.log
+```
+
+### firm paper promote
+
+Runs the promotion gate (SPEC "Research floor" step 5) on a passing verdict;
+the research floor runs it by itself after every pass, and this command
+runs it again (after a hold, or for a hand-verified strategy). Deterministic:
+the verdict must rest on real data, fewer than `max_paper_strategies` may be
+in paper, and its returns' correlation with every strategy in paper must be
+known and at most `max_correlation` (`config/research.yaml`). Promoted, it
+gets `paper_allocation_pct` of paper capital; otherwise it is held, with
+why. Every decision is a PROMOTION event in the ledger and goes to the
+owner's Telegram when it is set up. A running `firm paper serve` starts it
+at its next bar close.
+
+| Option | Meaning |
+| --- | --- |
+| `verdict` | the verdict ID; its report must be in `<state>/reports/` |
+| `--config` | config folder (the gate's numbers) |
+| `--root` | data store (to check the data is real) |
+| `--state-root` | verifier state and ledger |
+
+```bash
+uv run firm paper promote v-xxxxxxxxxxxxxxxx
+```
+
+### firm paper veto
+
+The owner takes a promoted strategy out of paper (an OWNER_COMMAND in the
+ledger); it no longer counts towards the gate's limits.
+
+| Option | Meaning |
+| --- | --- |
+| `verdict` | the promoted verdict ID |
+| `--reason` | why (recorded) |
+| `--state-root` | ledger |
+
+```bash
+uv run firm paper veto v-xxxxxxxxxxxxxxxx --reason "too close to what I already run"
+```
+
+### firm paper promotions
+
+The strategies in paper (promoted, not vetoed) and every gate decision and veto.
+
+| Option | Meaning |
+| --- | --- |
+| `--state-root` | ledger |
+
+```bash
+uv run firm paper promotions
 ```
 
 ### firm paper replay
@@ -608,8 +716,8 @@ dossiers (`config/research.yaml`) run at once, oldest first; the rest wait.
 Each keeps the budget it was opened with (trials, hours, tokens, cloud
 spend) and is closed when it has spent one.
 
-These commands manage the floor; **none of them starts a model or a
-backtest yet**: researchers run with the researcher agent (milestone 3, M4).
+Only `firm research floor` runs researchers (a local model, Certo and
+counted backtests); the other commands read or steer the floor.
 Every change is an OWNER_COMMAND event in the ledger, and every stage change
 a DOSSIER event (never the hypothesis or notes).
 
@@ -719,6 +827,166 @@ uv run firm research brief --text "prefer 1h and 4h; stay uncorrelated with the 
 uv run firm research brief            # show it
 ```
 
+### firm research floor
+
+Runs the researchers: one tick at a time, each running dossier's researcher
+takes one step (hypothesis through the local model, code through Certo in
+its sandbox, counted research backtests, then one submission to the
+verifier). Backtests are few on purpose, since each one raises the bar for
+every strategy: the strategy's own defaults (from the brief) first, then
+what the model proposes; the defaults are submitted unless a variant's
+research Sharpe is higher by more than 0.25. Every passing verdict goes
+through the promotion gate (`firm paper promote`, below) and the owner hears
+its decision. It stops when no dossier is left to run, or keeps waiting with
+`--wait`. Owner commands (`pause`, `close`, `redirect`, `start`, the
+dashboard's buttons) apply at the next tick, so a running floor is steered
+from another terminal. Only one floor runs at a time (a lock in the state
+root); a second one exits with code 3. A tick that fails (model server or
+Certo down) is retried after a growing pause; after three failures in a row
+the floor stops with exit code 1, and the dossiers keep their state.
+Ctrl-C or SIGTERM stop it (exit 130). Researchers see only datasets built
+entirely from real downloads, unless `--synthetic-ok` (for a scratch demo;
+a verdict on synthetic data can never deploy).
+
+Needs Certo's settings (`private/certo-mcp.env`, [CERTO.md](CERTO.md)) and
+the model server. Everything goes to `<state>/logs/research-floor.log`.
+
+| Option | Meaning |
+| --- | --- |
+| `--wait` | when idle, keep waiting for new dossiers |
+| `--poll-seconds` | how often an idle floor checks (default 60; also the back-off step) |
+| `--max-ticks` | stop after this many ticks |
+| `--certo-minutes` | time limit of one Certo code task (default 20) |
+| `--certo-resumes` | times a Certo task that ran out of time is resumed, keeping its context, before the attempt counts as failed (default 2) |
+| `--code-attempts` | Certo code tasks per dossier before the researcher gives up (default 3) |
+| `--backtests` | research backtests per dossier before it submits (default 2: the strategy's own defaults first, then one variant the model proposes; each is a trial for the whole firm) |
+| `--synthetic-ok` | also research on synthetic data (scratch demos only) |
+| `--no-notify` | don't send the promotion gate's decisions to the owner's Telegram (sent when `TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER_CHAT_ID` are set) |
+| `--config`, `--root`, `--state-root` | as above |
+
+```bash
+caffeinate -is uv run firm research floor
+tail -f state/logs/research-floor.log       # in another terminal
+uv run firm research pause d-20261209-1a2b3c --reason "enough for today"
+```
+
+### Brief proposals from the senior quant
+
+The **senior quant** is a Claude Code subagent (`.claude/agents/senior-quant.md`,
+run with `/senior-quant` in Claude Code) that reads the web and the published
+literature and proposes strategies for the floor to test. It changes nothing
+itself: its proposals are YAML files the coding session saves under
+`private/briefs/proposals/` (git-ignored). These commands check them, record
+them in the private store (`<data root>/research/proposals/`) and turn the
+ones you approve into dossiers. Every change is an OWNER_COMMAND. The
+dashboard's Proposals panel does the same: read, approve, reject
+([DASHBOARD.md](DASHBOARD.md#research)).
+
+### firm research methods
+
+The methods library: published method families with references, how the
+firm can test each one, and their pitfalls (methods, not answers). Without a
+query it lists every testable card and the families out of scope; with one,
+the best matches by full text. Researchers get the matching cards for their
+brief in the hypothesis prompt.
+
+| Option | Meaning |
+| --- | --- |
+| `query` | words to search for (default: every card) |
+| `--all` | also the cards not testable yet (and why) |
+| `--limit` | cards for a query (default 5) |
+
+```bash
+uv run firm research methods
+uv run firm research methods "volatility regime" --limit 2
+```
+
+### firm research proposals import
+
+Checks proposal files strictly (unknown keys, an out-of-scope family such as
+market making, an unknown market or timeframe are refused, with the reason)
+and records the good ones. The same content twice is the same proposal.
+Exit code 2 if any file was refused.
+
+| Option | Meaning |
+| --- | --- |
+| `PATHS` | proposal files, or folders of `*.yaml` |
+| `--config`, `--root`, `--state-root` | as above |
+
+```bash
+uv run firm research proposals import private/briefs/proposals/
+```
+
+### firm research proposals list
+
+Every proposal: ID, status (`proposed`, `approved`, `rejected`), family,
+market, timeframes, title, and the dossier it became.
+
+| Option | Meaning |
+| --- | --- |
+| `--status` | only `proposed`, `approved` or `rejected` |
+| `--config`, `--root`, `--state-root` | as above |
+
+```bash
+uv run firm research proposals list --status proposed
+```
+
+### firm research proposals show
+
+One proposal in full, as the brief the researcher would read.
+
+| Option | Meaning |
+| --- | --- |
+| `PROPOSAL` | the proposal ID |
+| `--config`, `--root`, `--state-root` | as above |
+
+### firm research proposals approve
+
+Opens a dossier (stage `draft`) with the proposal as its brief, on the
+proposal's market, instruments and timeframes; it joins the queue.
+
+| Option | Meaning |
+| --- | --- |
+| `PROPOSAL` | the proposal ID |
+| `--id` | dossier ID (default `d-<date>-<random>`) |
+| `--config`, `--root`, `--state-root` | as above |
+
+```bash
+uv run firm research proposals approve p-20261120-xxxxxxxx
+```
+
+### firm research proposals reject
+
+Turns a proposal down. The reason is recorded and the senior quant sees it
+next time, so it doesn't propose the same thing again.
+
+| Option | Meaning |
+| --- | --- |
+| `PROPOSAL` | the proposal ID |
+| `--reason` | why (required) |
+| `--config`, `--root`, `--state-root` | as above |
+
+### firm research proposals context
+
+Prints everything the senior quant may know: what the firm can test (spot,
+bars, the verifier's checks), each market's costs (public fee schedules),
+which real series the store holds (instrument, timeframe, venue; no dataset
+versions), and past proposals with their status. With `--outcomes` it adds,
+for each approved proposal, the dossier's stage, each verdict's outcome and
+the names of the checks that didn't pass; nothing else (no metrics,
+parameters or code). That is private data going to a cloud model, under the
+owner's standing opt-in (DECISIONS.md, 2026-11-20), and each such run is an
+OWNER_COMMAND recording the egress.
+
+| Option | Meaning |
+| --- | --- |
+| `--outcomes` | add the outcomes of approved proposals (logged egress) |
+| `--config`, `--root`, `--state-root` | as above |
+
+```bash
+uv run firm research proposals context --outcomes
+```
+
 ## firm dashboard
 
 The owner's web dashboard: the research floor (see and steer dossiers), the
@@ -789,6 +1057,7 @@ Run with `uv run python scripts/<name>` (shell scripts directly).
 | --- | --- |
 | `download_data.py` | The original downloader; `firm data fetch` does the same and builds the dataset version. Public market data from a provider into the data store, with a sidecar per download. `--providers` lists them. Options: `--provider`, `--symbol` (as the provider spells it), `--instrument` (firm ID), `--venue`, `--asset-class crypto\|equity`, `--quote`, `--tf`, `--since`, `--until`, `--listed-at` (needed the first time), `--trades-pages N`, `--root`, `--dry-run`. |
 | `certo-mcp` | Starts Certo's MCP server for the firm on stdio (the research manager runs it; run by hand to check it starts): the model on the DGX, rooted in `<data root>/research/certo`. Settings in `private/certo-mcp.env` (from `certo-mcp.env.example`). See [CERTO.md](CERTO.md). Run directly: `scripts/certo-mcp`. |
+| `certo-host` | On the machine that runs Certo for a floor elsewhere (the DGX): the SSH key's forced command. Accepts only `serve` (the sandboxed Certo MCP server on stdio), `prepare <project>` and `fetch <project>` (the project's files as a tar). Set `FIRM_CERTO_SSH` on the floor's machine to use it. See [CERTO.md](CERTO.md) section 7. Run through SSH: `ssh certo-dgx prepare check`. |
 | `dashboard_demo.py` | Builds a demo for the dashboard from synthetic data only (a store, a real verification of the example strategy, a paper-run history with fills, dossiers in every stage). `--out DIR` (default `data-demo-dashboard`, git-ignored), `--force` to replace it. Prints the `firm dashboard serve` command for it. See [DASHBOARD.md](DASHBOARD.md#2-try-it-on-demo-data-first). |
 | `bus_smoke.py` | Starts a throwaway `nats-server` (a free port, a temporary folder: never your running bus) exactly as `firm bus up` does and checks the bus end to end: the order path, heartbeats, durable delivery, alerts, the kill switch (a kill sent while risk was down still arrives; only control may send one), and that the server refuses what the permission table forbids. Run after changing `src/firm/bus/`. |
 | `check_repo.py` | The public-repo guard: no data, secrets, machine paths, big files, or strategy code outside `examples/strategies/`, `src/` and `tests/` (agent strategies live in the private store). `--staged` (pre-commit hook) or `--all` (CI). |

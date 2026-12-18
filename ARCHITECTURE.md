@@ -256,6 +256,33 @@ are int64 ns until the reader converts them; `as_of` must be timezone-aware.
   timeframe in the manifest, `session` alignment = exchange calendar, else
   24x7); unknown ones are left out of the variance, still counted in n, and
   reported (`trial_sharpes_unscaled`, plus `scale_periods_per_year`).
+- Buy and hold (2026-12-14, `checks/benchmark.py`, NAME `buy_and_hold`): with
+  a `benchmark` block in the verifier config, the in-sample net Sharpe must be
+  strictly above holding the instrument (all-1 targets through `run_backtest`,
+  same bars, sizing and costs) plus `min_excess_sharpe`. Runs after cost
+  realism; `verifier.in_sample_checks(config)` leaves it out when the block is
+  absent (older configs judge as before).
+- Effective trials (2026-12-13, `effective.py`): with `trials.effective` in
+  the verifier config, the trial-count check clusters the trials by the
+  correlation of their returns (`correlation_matrix`: same bar frequency,
+  shared close times, at least `min_overlap_bars`; else NaN = unlinked;
+  `complete_linkage`: deterministic, ties by trial ID) and compares the
+  candidate with `effective_benchmark` (best of the clusters + best of the
+  largest cluster's variants). Raw-count numbers stay in the report
+  (`raw_*`, `n_trials_raw`). Returns come from `TrialRegistry.attach_returns`
+  / `returns()`: `trial_returns/<sha256>.json` (write-once) and the index
+  `trial_returns.jsonl` (first line per trial counts; a file failing its hash
+  is reported and the trial left alone). `record(trial, returns=...)` attaches
+  them before counting, so the same backtest run again gives an older trial
+  its returns. Gotcha: `scaled_sharpes` keeps every record (old behaviour);
+  `scaled_sharpes_by_id` keys by canonical ID for the clusters.
+- `backfill.py` (2026-12-14, `firm state backfill-returns`): returns for
+  trials counted before they were kept. Re-runs every recorded trial of one
+  strategy on the windows its recording path used (research view as of
+  `recorded_at`; whole series / as of `recorded_at` / as of a stored report's
+  end), on each bar series of its dataset; attaches only when the trial ID
+  *and* the recorded Sharpe (1e-10) match. Never calls `record`: counts
+  nothing. `TrialRegistry.canonical(id)` follows aliases.
 - `state.py`: `state_root()`, `TrialRegistry` (counts canonical IDs; legacy
   IDs linked via `trial_aliases.jsonl`), `OosVault` (JSON lines; `alias`
   events link pre-content keys to content keys, and, with a `reason`, an
@@ -361,6 +388,20 @@ Gotchas: everything is valued in GBP via `state.fx_to_gbp`; a missing rate
 rejects. Market drawdown is measured on that market's P&L below its peak,
 as a % of current equity. `firm.core.heartbeat.HeartbeatMonitor` is the
 execution-side check.
+
+Strategy books (2026-12-14, paper service plan step 2): `Holding.verdict_id`
+names the book holding it (None: a market account, H's) and
+`RiskState.book_equity_gbp` gives each book's equity. For a proposal whose
+verdict has a book, a buy gets one more cap, "book" (its equity minus its
+holdings), and a sell is capped at that book's own holdings; a verdict
+without a book sells only holdings that belong to no book. Every other limit
+still sums all holdings. Both fields default empty, so a single paper run is
+decided exactly as before. The paper service (step 3) fills them.
+`execution/portfolio.py` (step 3b): a `MarketAccount` with `verdict_id` and
+`allocation_pct` is a strategy's book; `risk_state` tags its holdings,
+reports its equity in `book_equity_gbp`, measures its P&L against its own
+allocation, and counts book allocations as allocated capital. Accounts
+without a verdict are valued exactly as before.
 
 ## execution
 
@@ -578,16 +619,53 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   `tick` for async researchers; a `GiveUp` from a step closes the dossier
   with its reason, like `BudgetSpent`.
 - **Researcher agent** (`research/agent.py`, M4): `ModelResearcher(
-  backtests=6, code_attempts=2, ...)`, stateless: each step reads the
-  dossier and does the next thing: hypothesis (model, JSON answer, checked)
-  -> code (Certo task with the strategy contract `CONTRACT`; the file
+  backtests=2, margin=0.25, code_attempts=2, ...)`, stateless: each step
+  reads the dossier and does the next thing: hypothesis (model, JSON
+  answer, checked) -> code (Certo task with the strategy contract
+  `CONTRACT` and the brief, whose defaults become `default_params`; the file
   `strategy.py` must pass Certo's checks and hold exactly one class, read by
-  regex, never imported) -> research backtests (the model proposes params
-  from the code and the results so far; each result is a `trial {json}`
-  note, which is how a restart knows them) -> `submit_candidate` with the
-  best Sharpe. Unreadable answers and failed code are noted and retried a
-  bounded number of times, then `GiveUp`. Dataset: the one with most rows
-  for the dossier's first instrument and timeframe.
+  regex, never imported) -> research backtests: first the strategy's own
+  defaults (`default_params(code)`: `ast.literal_eval` of the class
+  attribute, nothing run), then sets the model proposes from the code and
+  the results so far; each result is a `trial {json}` note, which is how a
+  restart knows them -> `submit_candidate` with the defaults, unless a
+  variant's research Sharpe beats theirs by more than `margin` (then the
+  best variant; without readable defaults, the best by Sharpe). Unreadable answers and failed code are noted and retried a
+  bounded number of times, then `GiveUp`. Series (2026-12-14): `_menu` lists
+  every instrument x timeframe of the brief that a dataset holds, each with
+  its best dataset (`find_datasets`: clean versions first, i.e. every bar
+  file went through the data-quality rule; then most rows; then version
+  name). The model picks one in the hypothesis answer (`"series":
+  "<instrument> <tf>"`); an unusable pick falls back to the first. The choice
+  is a `series {json}` note, written once and read by every later step
+  (`_where`), so the dataset can't change mid-dossier; a dossier from before
+  this locks the first series at its next step ("locked late").
+- **Methods library** (`research/methods.py` + `methods.yaml`, plan M5,
+  2026-12-14): public, generic cards of published method families (family
+  from `proposals.FAMILIES`, idea, how the firm can test it, pitfalls,
+  references; `testable: false` cards say `why_not`), plus the out-of-scope
+  families (must equal `proposals.OUT_OF_SCOPE`). Strict loader, cached.
+  `search(query, k=3, testable_only=True)`: word overlap (lower case, 3+
+  letters, stop words out, crude singular), name/family matches x3, ties by
+  library order; deterministic. The researcher puts the top cards for the
+  brief in the hypothesis prompt (`agent._methods`). Gotcha: quote YAML
+  references that contain ": ".
+- **Brief proposals** (`research/proposals.py`): ideas from the senior
+  quant (a Claude Code subagent, `.claude/agents/senior-quant.md`, with web
+  tools only, outside the firm). `parse_proposal(yaml, markets=)` is strict
+  (`BriefProposal`: unknown keys, out-of-scope families, unknown timeframes
+  or markets refused, at least one dated source). `ProposalStore(data_root)`:
+  `<data root>/research/proposals/<id>.jsonl`, append-only (proposed ->
+  approved | rejected); the same content twice is one proposal (sha256).
+  Approving opens a dossier with `as_brief()` as its brief.
+  `context_pack(...)`: the senior quant's whole view (firm limits, market
+  costs, real series without versions, past proposals; `outcomes()` only on
+  request: stage, verdict outcome, names of checks not passed, read from
+  `<state>/reports/`). `firm research proposals ...` in `research_cli.py`;
+  `context --outcomes` records the cloud egress as an OWNER_COMMAND. Approve and reject go through
+  `control.research.approve_proposal` / `reject_proposal` (CLI and the
+  dashboard's `/api/proposals/...`, `via` cli or dashboard); the page's
+  Proposals panel and drawer are in `web/js/research.js`.
 - **Certo projects** (`research/certo_projects.py`): `prepare_project(
   workspace, project)` makes `<workspace>/<project>` with a `.venv` whose
   `firm_packages.pth` points at the firm's site-packages (Certo uses an
@@ -603,16 +681,120 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   then the environment), finds Certo's install (two levels above its
   executable) and the model's port, and returns a `CertoServer` whose
   command is `firm.sandbox.certo.certo_command(...)` around
-  `scripts/certo-mcp`, on the research role's model. `model_gateway(
+  `scripts/certo-mcp`, on the research role's model. With `FIRM_CERTO_SSH` set it
+  runs Certo on another machine instead (`control/certo_host.py`): the
+  command is `ssh -T -o BatchMode=yes <host> serve`, and `server.host` is an
+  `SshCertoHost` (`prepare` there, `collect` = `fetch` a tar back, extracted
+  with tarfile's `data` filter); otherwise a `LocalCertoHost`. The other
+  machine runs `scripts/certo-host` as the SSH key's forced command
+  (`host_main`: `serve | prepare <p> | fetch <p>` from `SSH_ORIGINAL_COMMAND`,
+  anything else exits 2); `serve` builds the sandboxed launcher
+  (`certo_launch`) and runs it through `firm.models.certo.serve_stdio` (lock,
+  stdio passed through): only `firm.models` starts Certo (rule 8). `model_gateway(
   config_root, ledger)`: the egress gate with Ollama at `OLLAMA_HOST` (or
   the launcher's `CERTO_LLM_BASE_URL`). `ResearchSession` (async context
-  manager): the manager wired with all of it plus `find_datasets`; its
+  manager): the manager wired with all of it plus `real_datasets` (only
+  versions built entirely from `api` captures; `real_data_only=False` for
+  scratch demos falls back to `find_datasets`); its
   `code(dossier_id, task)` prepares the project, runs one Certo task and
   returns `CodeResult(verdict, passed, strategy.py bytes, note)`. `control/research_cli.py`: the
-  `firm research` commands; each change is an OWNER_COMMAND event. None of
-  them runs a researcher yet (M4). Gotcha: never name a method `submit`
+  `firm research` commands; each change is an OWNER_COMMAND event. Only
+  `floor` runs researchers: `control/floor.py` `FloorRun(manager,
+  researcher, log)` calls `manager.atick` until `running()` is empty (or
+  polls with `wait`), re-reading the dossier store each tick so owner
+  pause/close/redirect apply at the next one; a raising tick is logged and
+  retried after `poll_seconds × n` (max 600 s), and `max_errors` in a row
+  return 1; changes of stage, trials, code, verdict and the last note are
+  logged by diffing snapshots. `floor_lock(state)` (flock on
+  `<state>/research-floor.lock`) allows one floor; SIGTERM becomes an
+  interrupt (exit 130). Gotcha: never name a method `submit`
   outside order submission: rule 1's invariant test treats every `.submit(`
   call in `src/` as an order (dossiers use `record_submission`).
+- **Deployments** (`control/deployments.py`, paper service step 3a):
+  `deployments(ledger, state=, data_root=, examples=None)` -> (specs, [(verdict,
+  why not)]): `paper_strategies` (promoted, not vetoed) with the latest
+  promoted PROMOTION payload (venue, instrument, timeframe, parameters, code
+  hash, allocation), the market from the report's `costs.market`, the file
+  found by its SHA-256 among `<data root>/research/strategies/*/*-<sha12>.py`
+  (then `examples`), the class by `research.agent.class_name` (regex, never
+  imported). One instrument per deployment.
+- **Code sanity** (2026-12-14, `control/research.py` `code_sanity`): after a
+  verified Certo run, `ResearchSession.code` runs the strategy (sandboxed,
+  default params) on `SANITY_BARS` (3,000) synthetic bars of the dossier's
+  locked timeframe; a constant target, an exception, or a failure to load
+  (a disallowed import, a syntax error) returns
+  `CodeResult("sanity_failed", False, None, why)`, a failed attempt. Only a
+  `SandboxError` or `SandboxRequired` propagates. No real data, so no trial.
+  The research CONTRACT lists the sandbox's allowed imports
+  (`sandbox.policy.DEFAULT_IMPORTS`).
+- **Fast model, Ollama fallback** (2026-12-18): `ModelRef.fallback` (one
+  level) and `certo_model` (the name in Certo's models file). `CertoModel`
+  (provider, model, certo name, effort) is what `CertoServer` names:
+  `primary`, `fallback`, `current`; `use_fallback()` / `use_primary()`;
+  Certo before 0.2.7 drops a named model for a plain one (a "skipped"
+  MODEL_CALL). `models.certo.model_failed(status)`: state `error`, or
+  finished with no verdict or `stuck`. `ResearchSession.code` probes
+  (`server.probe`, set by `certo_server` from `OPENAI_LOCAL_HOST`), runs
+  `_attempt` (task + resumes), retries once on the fallback after a model
+  failure or a `CertoError`, then goes back to the primary.
+  `ModelGateway.chat` with no explicit target tries the role's model then its
+  fallback (an `openai_local` with no adapter counts as unavailable; an
+  egress refusal raises). `models.openai_local`: the adapter
+  (`/chat/completions`, `reasoning_effort`) and `answers()` (the probe).
+  `sandbox.certo`: `CertoSandbox.extra_models` from
+  `FIRM_CERTO_EXTRA_MODEL_URLS`: one Seatbelt port each, one relay pair each
+  on Linux (`inside_relays` chains them; sockets `model-<port>.sock`).
+- **Certo's effort and retries** (2026-12-14): `CertoServer.reasoning_effort`
+  (set by `certo_server` from the research role's `reasoning_effort` in
+  `config/models.yaml`) goes with every `run_task` and `run_resume`; "minimal"
+  reaches Ollama as `think: false` through LiteLLM. `ResearchSession.code`
+  resumes a `budget_exhausted` run up to `certo_resumes` times (default 2,
+  `RESUME_INSTRUCTION`) before returning; the researcher has 3 code attempts.
+- **Paper service** (`control/paper_service.py`, `firm paper serve`, step 3c):
+  `Supervisor(build, sink, market_allocation_pct)`: `reconcile(specs)` each
+  poll: failed tasks stopped first (not restarted until the service is), specs
+  gone (vetoed) retired via `worker.retire()` then stopped when
+  `await worker.done()`, new specs started in order if the market's strategy
+  allocations stay within its `paper_allocation_pct`, else refused once.
+  MARKET_STATUS kinds: `deployment_started`, `refused`, `retiring`,
+  `deployment_stopped`. `PaperService`: desks in-process (one `RiskDesk`,
+  kill switches restored), FX feeds shared, `Portfolio(allocations_pct={})`
+  over every worker's book account; per deployment `_deployment`: the
+  deployment gate, venue rules, `paper_book` or `open_book` (waits up to 2
+  min for FX), simulator with the book's balances, `MarketWorker` with
+  `book_allocation_pct`, REST bars, trade `Feed`, `MarketRunner`. Gotcha:
+  not on the bus while H's `firm paper run` uses it (a second risk consumer
+  would take H's proposals).
+- **Paper books** (`control/books.py`, 2026-12-14, paper service plan step 1):
+  a strategy in the paper service trades from its own book, a MARKET_STATUS
+  `paper_book_opened` event (event ID `paper-book:<verdict>`, once: `open_book`
+  returns the first opening on a restart) with its allocation, balances and
+  FX. `paper_book(ledger, verdict)` = that opening + every FILL with its
+  verdict ID (fills already carry it). `paper_account` (the market-level
+  account of one `firm paper run`, H's) leaves out every fill of a verdict
+  with a book, so a verdict trades from one or the other, never both;
+  `paper_status` shows `books` next to `accounts`. Not wired into a run yet
+  (step 3, the service).
+- **Promotion gate** (`control/promotion.py`, 2026-12-14, plan M6 part 1):
+  `decide_promotion(...)` is the pure decision (passing verdict only; held
+  unless real data, not already in paper, fewer than `max_paper_strategies`,
+  returns known and `verify.effective.correlation` with each paper strategy
+  known and <= `max_correlation`; across bar frequencies the finer series is
+  compounded onto the coarser bars). `run_gate(verdict_id, ...)` loads the
+  stored report (refused unless it hashes to its ID), the candidate's stored
+  in-sample returns (its trial's `trial_returns`), `capture_methods`, and
+  emits a PROMOTION event (outcome, reasons, correlations, allocation, where,
+  parameters, code hash). `paper_strategies(ledger)` = promoted minus
+  OWNER_COMMAND `veto_promotion`; `veto(...)` refuses a verdict not in paper.
+  It lives in `control` because it reads the verifier's state (rule 4's
+  invariant: only `verify` and `control` import `firm.verify`).
+  `verification_desk(promote=...)` calls it after every pass; a gate that
+  raises becomes a held PROMOTION event and the verdict stands.
+  `ResearchSession(notifier=...)` wraps the gate's sink in an `AlertingSink`
+  with its own `Outbox` (drained at exit), so the owner hears each decision
+  (`alert_for`: PROMOTION -> ACTION). Starting the promoted strategy's paper
+  run is still by hand (`firm paper run`) until the paper service hosts
+  several deployments (M6 part 2).
 
 ## sandbox (milestone 3, R2; Certo: M4)
 
@@ -625,8 +807,24 @@ extras, reads of the home folder and the hidden roots denied except the
 readable ones, plus `literal` (names only) for each folder from the
 workspace up to home (Certo lists them). `certo_command(box, launcher)`
 writes the profile into tmp and returns the `sandbox-exec` argv (with
-`TMPDIR` set to tmp); on any OS but macOS it raises `CertoSandboxError`
-(fail closed). Gotchas found live: Certo reads `.env` in its cwd (the
+`TMPDIR` set to tmp) on macOS. On Linux with working bubblewrap
+(`policy.detect()`) it writes the box as JSON into tmp and returns
+`python -m firm.sandbox.certo <box.json> -- <launcher>`; that wrapper starts
+the outside relay (`<tmp>/model.sock` -> `model_host:model_port`, a thread),
+then runs `bubblewrap_args(box)` + the inside relay
+(`python -I -m firm.sandbox.relay --listen tcp:127.0.0.1:<port> --to
+unix:<sock> -- <launcher>`: it binds, forks the relay off stdio, and execs
+the launcher), with `FIRM_CERTO_MODEL_URL` pointing the launcher at the
+inside relay. `bubblewrap_args`: `--unshare-all` (no network but loopback),
+`/` read-only, home and the hidden roots as empty tmpfs (shortest first),
+the readable extras read-only and the writable ones, workspace and tmp
+read-write on top, the symlinks met on the way to each interpreter
+(`_links`: uv's `cpython-3.14-...` -> `cpython-3.14.7-...` sits in the
+hidden home) recreated, then the hidden roots remounted read-only. The
+socket path must stay under ~100 bytes (tmp comes from `mkdtemp` in
+`/tmp`). Anywhere else, or with no working sandbox, `CertoSandboxError`
+(fail closed). `relay.py`: `relay(listen, target)` forwards bytes between
+TCP and Unix sockets, both ways, and reads nothing. Gotchas found live: Certo reads `.env` in its cwd (the
 launcher `cd`s into the workspace); its terminal needs `/dev/ptmx` and
 `/dev/ttys*`; OpenHands keeps state in `~/.openhands`; pytest climbs to the
 nearest `pyproject.toml` unless the project has a `pytest.ini`.

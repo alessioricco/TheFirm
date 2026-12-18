@@ -96,6 +96,9 @@ class Deployment:
     cost_buffer_bps: Decimal  # taker fee + half spread + slippage: keeps buys affordable
     # share of equity a target of 1 holds: the size the verifier judged it at
     position_fraction: Decimal = Decimal(1)
+    # the strategy's own book in the paper service (its share of paper capital);
+    # None: it trades the market's account (a single `firm paper run`)
+    book_allocation_pct: float | None = None
 
     def __post_init__(self) -> None:
         if self.verdict.outcome is not VerdictOutcome.PASS:
@@ -106,6 +109,8 @@ class Deployment:
             raise ValueError("lookback_bars must be at least 2")
         if not 0 < self.position_fraction <= 1:
             raise ValueError(f"position_fraction {self.position_fraction} outside (0, 1]")
+        if self.book_allocation_pct is not None and self.book_allocation_pct <= 0:
+            raise ValueError("a book's allocation must be positive")
 
 
 @dataclass(frozen=True)
@@ -155,6 +160,7 @@ class MarketWorker:
         self._feed_stale = False
         self._last_price: Decimal | None = None
         self.outcomes: list[Outcome] = []
+        self.retiring = False  # vetoed: target 0 from the next close, whatever the strategy says
 
     # ------------------------------------------------------------------ inputs
 
@@ -163,6 +169,20 @@ class MarketWorker:
 
     def on_feed_status(self, stale: bool) -> None:
         self._feed_stale = stale
+
+    def retire(self) -> None:
+        """The owner vetoed the strategy: sell at the next open, never buy again."""
+        self.retiring = True
+
+    async def done(self) -> bool:
+        """Retired, flat and with nothing working: the service may stop it."""
+        if not self.retiring or await self.adapter.open_orders():
+            return False
+        return all(
+            p.quantity == 0
+            for p in await self.adapter.positions()
+            if p.instrument == self.d.instrument
+        )
 
     def on_market(self, event: MarketTrade | MarketBar) -> list[OrderUpdate | Fill]:
         """Market data for the paper venue; records the fills and updates it caused."""
@@ -247,6 +267,8 @@ class MarketWorker:
             positions=await self.adapter.positions(),
             marks={self.d.instrument: self._last_price} if self._last_price else {},
             rules={self.d.instrument: rules},
+            verdict_id=self.d.verdict.verdict_id if self.d.book_allocation_pct else None,
+            allocation_pct=self.d.book_allocation_pct,
         )
 
     # ------------------------------------------------------------------ the decision
@@ -259,7 +281,7 @@ class MarketWorker:
             return self._skip(bar, "risk heartbeat lost: no new orders")
         if len(self._bars) < self.d.lookback_bars:
             return self._skip(bar, f"warming up ({len(self._bars)}/{self.d.lookback_bars} bars)")
-        target = self._target()
+        target = 0.0 if self.retiring else self._target()
         if await self.adapter.open_orders():  # one deployment per venue account in v1
             return self._skip(bar, "an order is still working", target)
 
@@ -283,7 +305,7 @@ class MarketWorker:
         want = (want / rules.lot_size).to_integral_value(rounding=ROUND_DOWN) * rules.lot_size
         delta = want - held
         if delta == 0:
-            return self._skip(bar, "at target", target)
+            return self._skip(bar, "retired: flat" if self.retiring else "at target", target)
         if want > 0 and abs(delta) * price < self.d.rebalance_threshold_pct / 100 * equity:
             return self._skip(bar, "change below the rebalance threshold", target)
         side = Side.BUY if delta > 0 else Side.SELL

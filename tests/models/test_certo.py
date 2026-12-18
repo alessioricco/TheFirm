@@ -26,7 +26,7 @@ import pytest
 from firm.core.config import load_models_config
 from firm.core.domain import LedgerEventType
 from firm.core.events import CollectingSink
-from firm.models.certo import CertoBusy, CertoError, CertoServer
+from firm.models.certo import CertoBusy, CertoError, CertoModel, CertoServer, model_failed
 from firm.models.gateway import EgressRefused
 from verify_helpers import REPO
 
@@ -195,3 +195,142 @@ def test_tool_errors_and_a_dead_server_are_errors(tmp_path, monkeypatch) -> None
 
     with pytest.raises(CertoError, match="stopped"):
         asyncio.run(crash())
+
+
+def test_the_configured_reasoning_effort_goes_with_every_task_and_resume(
+    tmp_path, monkeypatch
+) -> None:
+    """qwen4 on Ollama thinks unless told not to; Certo's default sends nothing.
+    The research role's `reasoning_effort` (config/models.yaml) goes with every
+    run_task and run_resume ("minimal": LiteLLM sends Ollama `think: false`)."""
+    s = server(tmp_path, monkeypatch, polls=1)
+    s.reasoning_effort = "minimal"
+
+    async def go():
+        async with s:
+            await s.wait(await s.run_task("d-001", "write code", dossier_id="d-001"))
+            await s.resume("d-001", dossier_id="d-001", instruction="carry on")
+
+    asyncio.run(go())
+    sent = [c for c in calls(tmp_path) if c["tool"] in ("run_task", "run_resume")]
+    assert [c["args"].get("reasoning_effort") for c in sent] == ["minimal", "minimal"]
+
+
+def test_without_a_configured_effort_none_is_sent(tmp_path, monkeypatch) -> None:
+    async def go():
+        async with server(tmp_path, monkeypatch, polls=1) as s:
+            await s.wait(await s.run_task("d-001", "write code", dossier_id="d-001"))
+
+    asyncio.run(go())
+    (task,) = [c for c in calls(tmp_path) if c["tool"] == "run_task"]
+    assert "reasoning_effort" not in task["args"]
+
+
+def test_the_research_role_turns_thinking_off_on_both_models() -> None:
+    role = load_models_config(REPO / "config").roles["research"]
+    assert role.reasoning_effort == "none"  # the fast server's word for it
+    assert role.fallback is not None and role.fallback.reasoning_effort == "minimal"  # Ollama's
+
+
+FAST = CertoModel("openai_local", "fast-1", certo_name="fast-certo", reasoning_effort="none")
+SLOW = CertoModel("ollama", "slow-1", certo_name="slow-certo", reasoning_effort="minimal")
+
+
+def named(tmp_path, monkeypatch, *, sink=None, **env) -> CertoServer:
+    env.setdefault("version", "0.2.7")
+    for k, v in env.items():
+        monkeypatch.setenv(f"FAKE_CERTO_{k.upper()}", str(v))
+    monkeypatch.setenv("FAKE_CERTO_LOG", str(tmp_path / "calls.jsonl"))
+    return CertoServer(
+        FAKE,
+        tmp_path / "workspace",
+        models=load_models_config(REPO / "config"),
+        model=FAST,
+        fallback=SLOW,
+        sink=sink or CollectingSink(),
+        poll_seconds=0.01,
+    )
+
+
+def test_tasks_name_the_model_by_its_certo_name_then_the_fallback(tmp_path, monkeypatch) -> None:
+    sink = CollectingSink()
+
+    async def go():
+        async with named(tmp_path, monkeypatch, sink=sink) as s:
+            await s.wait(await s.run_task("d-001", "write code", dossier_id="d-001"))
+            assert s.use_fallback() is True and s.use_fallback() is False  # once
+            await s.wait(await s.run_task("d-001", "write code", dossier_id="d-001"))
+            s.use_primary()
+            await s.wait(await s.run_task("d-001", "write code", dossier_id="d-001"))
+
+    asyncio.run(go())
+    tasks = [c["args"] for c in calls(tmp_path) if c["tool"] == "run_task"]
+    assert [(t["model"], t["reasoning_effort"]) for t in tasks] == [
+        ("fast-certo", "none"),
+        ("slow-certo", "minimal"),
+        ("fast-certo", "none"),
+    ]
+    assert all(t["auto_model"] is False for t in tasks)
+    recs = [p for t, _r, p, _i in sink.events if t is LedgerEventType.MODEL_CALL]
+    assert [(r["provider"], r["model"]) for r in recs] == [
+        ("openai_local", "fast-1"),
+        ("ollama", "slow-1"),
+        ("openai_local", "fast-1"),
+    ]
+
+
+def test_a_run_that_ends_in_error_is_a_model_failure(tmp_path, monkeypatch) -> None:
+    async def go():
+        async with named(tmp_path, monkeypatch, error_model="fast-certo") as s:
+            return await s.wait(await s.run_task("d-001", "write code", dossier_id="d-001"))
+
+    status = asyncio.run(go())
+    assert model_failed(status)
+    assert not model_failed({"state": "finished", "verdict": "verified"})
+    assert not model_failed({"state": "finished", "verdict": "retry_exhausted"})  # the code's
+    assert not model_failed({"state": "finished", "verdict": "budget_exhausted"})  # resumed
+    assert model_failed({"state": "finished", "verdict": "stuck"})
+    assert not model_failed({"state": "cancelled", "verdict": None})
+
+
+def test_an_older_certo_runs_on_the_fallback_alone(tmp_path, monkeypatch) -> None:
+    """Naming a model by its models-file entry needs Certo 0.2.7: an older Certo
+    still works, on the fallback (named by its LiteLLM id), and the ledger says so."""
+    sink = CollectingSink()
+    plain = CertoModel("ollama", "slow-1", reasoning_effort="minimal")
+
+    async def go():
+        s = named(tmp_path, monkeypatch, sink=sink, version="0.2.6")
+        s.fallback = plain
+        async with s:
+            assert s.model == "ollama/slow-1" and s.reasoning_effort == "minimal"
+            assert s.use_fallback() is False  # already there
+            await s.wait(await s.run_task("d-001", "write code", dossier_id="d-001"))
+            s.use_primary()
+            assert s.model == "ollama/slow-1"  # the fast one stays off with this Certo
+
+    asyncio.run(go())
+    notes = [r for t, r, _p, _i in sink.events if t is LedgerEventType.MODEL_CALL]
+    assert any("0.2.7" in r for r in notes)
+
+
+def test_an_older_certo_with_no_plain_fallback_is_refused(tmp_path, monkeypatch) -> None:
+    async def go():
+        async with named(tmp_path, monkeypatch, version="0.2.6"):
+            pass
+
+    with pytest.raises(CertoError, match=r"0\.2\.7"):
+        asyncio.run(go())
+
+
+def test_the_gate_reads_the_provider_not_the_certo_name(tmp_path, monkeypatch) -> None:
+    cloud = CertoModel("cloudco", "big-1", certo_name="looks-local")
+
+    async def go():
+        async with named(tmp_path, monkeypatch) as s:
+            s.fallback = cloud
+            s.use_fallback()
+            await s.run_task("d-001", "write code", dossier_id="d-001")
+
+    with pytest.raises(EgressRefused):
+        asyncio.run(go())

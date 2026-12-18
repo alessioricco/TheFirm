@@ -297,9 +297,23 @@ class CostThresholds(FirmModel):
     stress_min_net_sharpe: float
 
 
+class EffectiveTrialsConfig(FirmModel):
+    """Near-identical trials deflated as one (the verifier's effective trial count)."""
+
+    correlation: float = Field(gt=0, lt=1)  # every pair in a cluster at least this
+    min_overlap_bars: int = Field(ge=30)  # fewer shared bars: the pair is unlinked
+
+
+class BenchmarkThresholds(FirmModel):
+    """The buy-and-hold check: net Sharpe minus holding's (annualised)."""
+
+    min_excess_sharpe: float
+
+
 class TrialThresholds(FirmModel):
     method: Literal["deflated_sharpe"]
     min_dsr: float = Field(gt=0, lt=1)
+    effective: EffectiveTrialsConfig | None = None  # None: every trial deflated as independent
 
 
 class DataQualityConfig(FirmModel):
@@ -365,14 +379,37 @@ class VerifierConfig(FirmModel):
     sensitivity: SensitivityThresholds
     costs: CostThresholds
     trials: TrialThresholds
+    benchmark: BenchmarkThresholds | None = None  # None: the buy-and-hold check isn't run
 
 
 # --------------------------------------------------------------------------- models
 
 
 class ModelRef(FirmModel):
-    provider: Literal["ollama"]  # cloud providers only through Certo's ladder (later)
+    # ollama: Ollama's API. openai_local: an OpenAI-compatible server on our own
+    # machines (e.g. the DGX's fast server). Cloud providers only through Certo's
+    # ladder (later); `egress.local_providers` says which of these are local.
+    provider: Literal["ollama", "openai_local"]
     model: Id
+    # how much the model reasons, passed to Certo's tasks: none sent when unset
+    # (the server then uses the model's own default, which may be to think).
+    # Through LiteLLM, Ollama gets `think: true` for low/medium/high, `think: false`
+    # for any other value such as "minimal" (DECISIONS 2026-12-14); an
+    # OpenAI-compatible server takes "none" to turn it off.
+    reasoning_effort: Literal["none", "minimal", "low", "medium", "high"] | None = None
+    # the model's name in Certo's own models file (CERTO_MODELS_FILE), which holds
+    # its server address; Certo tasks name it instead of a LiteLLM id. Unset: the
+    # LiteLLM id `provider/model` on the launcher's default server.
+    certo_model: Id | None = None
+    # used when this model's server doesn't answer or a call fails (owner,
+    # 2026-12-18): one level, never a fallback of a fallback
+    fallback: ModelRef | None = None
+
+    @model_validator(mode="after")
+    def _one_level(self) -> Self:
+        if self.fallback is not None and self.fallback.fallback is not None:
+            raise ValueError("a fallback model can't have its own fallback")
+        return self
 
 
 class AskConfig(FirmModel):
