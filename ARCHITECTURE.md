@@ -727,6 +727,23 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   `SandboxError` or `SandboxRequired` propagates. No real data, so no trial.
   The research CONTRACT lists the sandbox's allowed imports
   (`sandbox.policy.DEFAULT_IMPORTS`).
+- **Fast model, Ollama fallback** (2026-12-18): `ModelRef.fallback` (one
+  level) and `certo_model` (the name in Certo's models file). `CertoModel`
+  (provider, model, certo name, effort) is what `CertoServer` names:
+  `primary`, `fallback`, `current`; `use_fallback()` / `use_primary()`;
+  Certo before 0.2.7 drops a named model for a plain one (a "skipped"
+  MODEL_CALL). `models.certo.model_failed(status)`: state `error`, or
+  finished with no verdict or `stuck`. `ResearchSession.code` probes
+  (`server.probe`, set by `certo_server` from `OPENAI_LOCAL_HOST`), runs
+  `_attempt` (task + resumes), retries once on the fallback after a model
+  failure or a `CertoError`, then goes back to the primary.
+  `ModelGateway.chat` with no explicit target tries the role's model then its
+  fallback (an `openai_local` with no adapter counts as unavailable; an
+  egress refusal raises). `models.openai_local`: the adapter
+  (`/chat/completions`, `reasoning_effort`) and `answers()` (the probe).
+  `sandbox.certo`: `CertoSandbox.extra_models` from
+  `FIRM_CERTO_EXTRA_MODEL_URLS`: one Seatbelt port each, one relay pair each
+  on Linux (`inside_relays` chains them; sockets `model-<port>.sock`).
 - **Certo's effort and retries** (2026-12-14): `CertoServer.reasoning_effort`
   (set by `certo_server` from the research role's `reasoning_effort` in
   `config/models.yaml`) goes with every `run_task` and `run_resume`; "minimal"

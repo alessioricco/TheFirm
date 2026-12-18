@@ -120,7 +120,7 @@ def certo_launch(
     from urllib.parse import urlparse
 
     from firm.models.certo import CONFIG_DIR, LAUNCHER, WORKSPACE, find_certo
-    from firm.sandbox.certo import CertoSandbox, certo_command
+    from firm.sandbox.certo import CertoSandbox, certo_command, extra_model_servers
 
     url = settings.get("CERTO_LLM_BASE_URL")
     if not url:
@@ -150,9 +150,12 @@ def certo_launch(
             repo / "src",
             Path(sys.prefix),
             Path(sys.base_prefix),
+            # Certo's models file, when it isn't in its settings folder (readable above)
+            *([Path(settings["CERTO_MODELS_FILE"])] if settings.get("CERTO_MODELS_FILE") else []),
         ),
         writable=(home / ".openhands",),
         model_host=parsed.hostname or "127.0.0.1",
+        extra_models=extra_model_servers(settings),
     )
     return certo_command(box, [str(repo / LAUNCHER)]), workspace
 

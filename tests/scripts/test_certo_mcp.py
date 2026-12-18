@@ -63,7 +63,8 @@ def test_it_starts_certo_mcp_on_the_firms_workspace_with_its_settings(tmp_path) 
     env = seen["env"]
     assert env["CERTO_LLM_BASE_URL"] == "http://dgx.example:11434"
     role = load_models_config(REPO / "config").roles["research"]
-    assert env["CERTO_LLM_MODEL"] == f"{role.provider}/{role.model}"  # the research role's model
+    ollama = role.fallback or role  # the server's default: the Ollama model on its URL
+    assert env["CERTO_LLM_MODEL"] == f"{ollama.provider}/{ollama.model}"
     assert env["CERTO_PROJECTS_DIR"] == str(workspace)
     assert (env["CERTO_LLM_TIMEOUT_SECONDS"], env["CERTO_MAX_TASK_SECONDS"]) == ("1200", "3600")
     assert workspace.is_dir()
@@ -77,4 +78,5 @@ def test_the_research_model_default_matches_the_config() -> None:
 
     models = yaml.safe_load((REPO / "config" / "models.yaml").read_text())
     research = models["roles"]["research"]
-    assert f"CERTO_LLM_MODEL:={research['provider']}/{research['model']}" in LAUNCHER.read_text()
+    ollama = research.get("fallback") or research  # tasks name their model; this is the default
+    assert f"CERTO_LLM_MODEL:={ollama['provider']}/{ollama['model']}" in LAUNCHER.read_text()

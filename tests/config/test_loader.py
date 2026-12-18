@@ -252,8 +252,39 @@ def test_models_config_refuses_bad_values(tmp_path: Path, mutate) -> None:
         load_models_config(_write(tmp_path, "models.yaml", mutate(_raw("models.yaml"))).parent)
 
 
+def test_the_research_role_has_a_local_fallback() -> None:
+    """The fast server first, Ollama when it fails (owner, 2026-12-18); both local.
+    The fast one is named by its entry in Certo's models file (its address is
+    there); Ollama by its LiteLLM id, so the fallback needs no models file."""
+    cfg = load_models_config(REPO_CONFIG)
+    research = cfg.roles["research"]
+    assert research.fallback is not None and research.fallback.fallback is None
+    for ref in (research, research.fallback):
+        assert ref.provider in cfg.egress.local_providers
+    assert research.certo_model
+    assert research.fallback.provider == "ollama" and research.fallback.certo_model is None
+
+
+@pytest.mark.parametrize(
+    "fallback",
+    [
+        {"provider": "ollama", "model": "m", "fallback": {"provider": "ollama", "model": "n"}},
+        {"provider": "cloudco", "model": "m"},
+        {"provider": "ollama", "model": "m", "reasoning_effort": "extreme"},
+    ],
+)
+def test_a_fallback_is_one_level_of_a_known_provider(tmp_path: Path, fallback) -> None:
+    raw = _raw("models.yaml")
+    raw["roles"]["research"] = raw["roles"]["research"] | {"fallback": fallback}
+    with pytest.raises(ConfigError):
+        load_models_config(_write(tmp_path, "models.yaml", raw).parent)
+
+
 def test_no_model_names_in_source() -> None:
-    names = {r.model for r in load_models_config(REPO_CONFIG).roles.values()}
+    roles = load_models_config(REPO_CONFIG).roles.values()
+    names = {r.model for r in roles} | {r.fallback.model for r in roles if r.fallback}
+    names |= {r.certo_model for r in roles if r.certo_model}
+    names |= {r.fallback.certo_model for r in roles if r.fallback and r.fallback.certo_model}
     src = Path(__file__).resolve().parents[2] / "src"
     for path in src.rglob("*.py"):
         text = path.read_text()
