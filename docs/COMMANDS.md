@@ -123,6 +123,32 @@ and "back" when you start `firm bus up` again.
 The data store: what it holds, downloads and updates, synthetic test data,
 dataset versions, instrument spellings.
 
+### firm data compress-captures
+
+Stores raw captures zstd-compressed, losslessly (owner, 2026-12-21: live
+trade captures grew to about 360 MB a day). Live feeds already write new
+captures compressed; this brings the older ones to the same form. For each
+capture it reads the payload (its checksum checked), writes `<name>.jsonl.zst`,
+checks that the new file decompresses to the same checksum, updates the
+sidecar (`compression: zstd`; the payload's `sha256` and `bytes` stay the
+same) and deletes the uncompressed file. Normalised files and dataset
+versions built from the captures come out byte-identical. A capture that fails
+its checksum is listed and left exactly as it is (exit 1). Safe to run again:
+it compresses only what is left, and tidies up after an interrupted run.
+
+```bash
+uv run firm data compress-captures --dry-run      # how many, how big
+uv run firm data compress-captures                # live trade captures
+uv run firm data compress-captures --provider coinbase_ws
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--kind` | kind of capture (default `trades`; `all` for every kind) |
+| `--provider` | only this provider, e.g. `coinbase_ws` |
+| `--dry-run` | count only, change nothing |
+| `--root` | data store (default `$FIRM_DATA_ROOT` or `./data`) |
+
 ### firm data list
 
 Lists every bar series in the store (one per provider, provider symbol and

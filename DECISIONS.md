@@ -1958,3 +1958,26 @@ adds a key and a protocol to maintain. A read-only mount of the warehouse on
 the Mac: against the owner's "no copy on the Mac", and it needs macFUSE.
 Renaming the Mac's folders instead of a marker: a stray run would then start
 a fresh, empty ledger silently.
+
+## 2026-12-21 — Raw captures may be stored compressed (zstd), losslessly
+
+**Context.** The paper run captures every Coinbase BTC-USD trade it receives:
+about a million a day, 360 MB a day as JSON lines, 5 GB in a month, which
+would be about 130 GB a year. Nothing reads them today (every dataset is bars
+only; the run uses live trades in memory), but the SPEC keeps raw data
+exactly as received.
+
+**Decision (owner).** Captures may be stored zstd-compressed: pyarrow's codec
+(already a dependency), level 10, deterministic, a standard zstd frame. The
+sidecar's `sha256` and `bytes` stay the payload's own, so "exactly as
+received" still holds: `Capture.read()` decompresses and checks the payload.
+Normalised files and dataset versions are unchanged. Live feeds write
+compressed captures. `firm data compress-captures` converts older ones, each
+one checked before its uncompressed file is deleted. That's the only rewrite
+of a raw sidecar, and the payload never changes. A retention rule for old
+live trade captures follows separately (owner: they may go if they won't be
+reused).
+
+**Rejected.** Keeping only the fields a fill needs (it breaks "raw as
+received"). A new dependency (`zstandard`) when pyarrow already ships the
+codec. Compressing bar captures by default (they are tiny); `--kind all` can.

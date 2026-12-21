@@ -190,6 +190,7 @@ class Feed:
                 request={"url": self.provider.url(self.symbols), "symbols": self.symbols},
                 via="websockets",
                 licence=self.provider.licence,
+                compression="zstd",  # about 7x smaller, lossless (2026-12-21)
             )
             self._buffer[symbol] = []
             written += 1

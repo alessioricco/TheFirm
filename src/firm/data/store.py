@@ -92,6 +92,29 @@ def canonical_json(obj: Any) -> bytes:
 # --------------------------------------------------------------------------- captures
 
 CaptureMethod = Literal["api", "legacy_import", "synthetic"]
+Compression = Literal["none", "zstd"]
+ZSTD_LEVEL = 10  # live trade captures: about 7x smaller (2026-12-21)
+
+
+def zstd_compress(data: bytes) -> bytes:
+    """A standard zstd frame (pyarrow's codec, already a dependency); deterministic."""
+    import pyarrow as pa
+
+    return bytes(pa.Codec("zstd", compression_level=ZSTD_LEVEL).compress(data, asbytes=True))
+
+
+def zstd_decompress(data: bytes, size: int) -> bytes:
+    import pyarrow as pa
+
+    try:
+        return bytes(pa.Codec("zstd").decompress(data, decompressed_size=size, asbytes=True))
+    except (OSError, ValueError) as exc:  # damaged frame or wrong size
+        raise StoreError(f"zstd: {exc}") from exc
+
+
+def capture_suffix(fmt: str, compression: str) -> str:
+    """The data file's suffix: `.jsonl`, or `.jsonl.zst` when compressed."""
+    return f".{path_value(fmt)}" + (".zst" if compression == "zstd" else "")
 
 
 class CaptureMeta(FirmModel):
@@ -111,6 +134,9 @@ class CaptureMeta(FirmModel):
     price_adjustment: Literal["none", "split_adjusted", "split_and_dividend_adjusted"] = "none"
     licence: str
     tag: Literal["private"] = "private"
+    # How the payload is stored on disk. `sha256` and `bytes` are always the
+    # payload's own (as received), so compression never changes what was captured.
+    compression: Compression = "none"
     imported_from: str | None = None
     # legacy imports only
     imported_at: str | None = None
@@ -123,7 +149,10 @@ class Capture(FirmModel):
     meta: CaptureMeta
 
     def read(self) -> bytes:
+        """The payload exactly as received (decompressed), checked against `sha256`."""
         data = self.path.read_bytes()
+        if self.meta.compression == "zstd":
+            data = zstd_decompress(data, self.meta.bytes)
         if sha256_bytes(data) != self.meta.sha256:
             raise StoreError(f"{self.path}: checksum mismatch")
         return data
@@ -144,6 +173,7 @@ def write_capture(
     licence: str,
     capture_method: CaptureMethod = "api",
     price_adjustment: Literal["none", "split_adjusted", "split_and_dividend_adjusted"] = "none",
+    compression: Compression = "none",
 ) -> Capture:
     """Store one provider response exactly as received, plus its `.meta.json`."""
     if kind not in KINDS:
@@ -174,9 +204,10 @@ def write_capture(
         bytes=len(payload),
         price_adjustment=price_adjustment,
         licence=licence,
+        compression=compression,
     )
-    data_path = folder / f"{name}.{path_value(fmt)}"
-    write_once(data_path, payload)
+    data_path = folder / f"{name}{capture_suffix(fmt, compression)}"
+    write_once(data_path, zstd_compress(payload) if compression == "zstd" else payload)
     write_once(folder / f"{name}.meta.json", canonical_json(meta.model_dump(mode="json")))
     return Capture(path=data_path, meta=meta)
 
@@ -205,5 +236,5 @@ def iter_captures(
         if tf is not None and meta.tf != tf:
             continue
         stem = meta_path.name.removesuffix(".meta.json")
-        data_path = meta_path.with_name(f"{stem}.{path_value(meta.format)}")
+        data_path = meta_path.with_name(f"{stem}{capture_suffix(meta.format, meta.compression)}")
         yield Capture(path=data_path, meta=meta)
