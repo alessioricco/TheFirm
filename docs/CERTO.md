@@ -38,7 +38,7 @@ Once per Mac:
    ```
    and edit `private/certo-mcp.env`:
    ```bash
-   CERTO_LLM_BASE_URL=http://<dgx-host>:11434   # required: the DGX's Ollama (as OLLAMA_HOST in .env)
+   CERTO_LLM_BASE_URL=http://<dgx-host>:11434   # required: the DGX's Ollama (as LOCAL_LLM_HOST_BACK in .env)
    CERTO_BIN=/path/to/certo                     # if certo isn't on the PATH
    ```
    The other settings have defaults (below); set them here to change them.
@@ -82,7 +82,7 @@ answered, and `qwen3.8:27b` on the DGX replied in about 11 seconds at
 | `FIRM_CERTO_MODEL_URL` | unset | set by the firm inside the Linux sandbox only: replaces `CERTO_LLM_BASE_URL` with the relay on Certo's own loopback |
 | `FIRM_CERTO_EXTRA_MODEL_URLS` | unset | more model servers Certo may reach from its sandbox, a comma list of `http://<host>:<port>[/path]` (e.g. the fast server, section 5): one more open port on macOS, one more relay pair on Linux. Explicit on purpose: never read from Certo's models file, which may list cloud servers |
 | `CERTO_MODELS_FILE` | unset | Certo's models file, when it isn't in Certo's settings folder (`~/.config/certo/`); passed to Certo and made readable in its sandbox |
-| `OPENAI_LOCAL_HOST` | unset | where *this* machine reaches the fast OpenAI-compatible server, with its `/v1`: the researcher's own model calls use it, and the floor probes it before each Certo task. Unset: those go to Ollama |
+| `LOCAL_LLM_HOST` | unset | where *this* machine reaches the fast OpenAI-compatible server, with its `/v1`: the researcher's own model calls use it, and the floor probes it before each Certo task. Unset: those go to Ollama. Its Ollama fallback is `LOCAL_LLM_HOST_BACK` (in `.env`; `CERTO_LLM_BASE_URL` when unset). The old names `OPENAI_LOCAL_HOST` and `OLLAMA_HOST` still work when the new one is unset |
 
 The workspace is in the private store: git-ignored, backed up with it, one
 project folder per research dossier. Nothing goes to stdout but MCP
@@ -209,7 +209,7 @@ thinking) and keeps Ollama as its `fallback` in `config/models.yaml`:
   (`certo_model: qwen4-turing-fast`; the entry holds the address, as Certo's
   MCP never takes one from a client; Certo 0.2.7 or later). Before each task
   the floor asks the fast server whether it answers (`GET /v1/models`, the
-  model listed and awake) where `OPENAI_LOCAL_HOST` is set; if it doesn't,
+  model listed and awake) where `LOCAL_LLM_HOST` is set; if it doesn't,
   the task goes to Ollama at once. A run that ends because of its model
   (state `error`, no verdict, or `stuck`), or that Certo refuses, runs again
   on Ollama, and the note says why. A verdict about the code (failed checks,
@@ -219,7 +219,7 @@ thinking) and keeps Ollama as its `fallback` in `config/models.yaml`:
   launcher's default server, so the fallback works even with no models file.
   A Certo older than 0.2.7 runs every task on it, and the ledger says so.
 - **The researcher's own calls** (the hypothesis) go through the gateway to
-  the fast server, then to Ollama if the call fails or `OPENAI_LOCAL_HOST`
+  the fast server, then to Ollama if the call fails or `LOCAL_LLM_HOST`
   isn't set. Both attempts are MODEL_CALL events. A refusal by the egress
   gate is never routed around.
 
@@ -248,7 +248,7 @@ models:
 
 and in that machine's `private/certo-mcp.env`, the port for the sandbox:
 `FIRM_CERTO_EXTRA_MODEL_URLS=http://127.0.0.1:8001/v1`. On the Mac, in its
-`private/certo-mcp.env`: `OPENAI_LOCAL_HOST=http://<dgx-host>:8001/v1`.
+`private/certo-mcp.env`: `LOCAL_LLM_HOST=http://<dgx-host>:8001/v1`.
 Check on the DGX with `certo check`: the model is listed and enabled.
 
 ## 6. Cost and budgets

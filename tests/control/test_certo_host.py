@@ -215,7 +215,8 @@ def test_the_floors_certo_names_the_fast_model_then_ollama(tmp_path, monkeypatch
     s = tmp_path / "certo-mcp.env"
     s.write_text("CERTO_LLM_BASE_URL=http://dgx.example:11434\nFIRM_CERTO_SSH=certo-dgx\n")
     monkeypatch.setenv("FIRM_CERTO_SETTINGS", str(s))
-    monkeypatch.delenv("OPENAI_LOCAL_HOST", raising=False)
+    for name in ("LOCAL_LLM_HOST", "OPENAI_LOCAL_HOST"):
+        monkeypatch.delenv(name, raising=False)
     kw = dict(config_root=REPO / "config", data_root=tmp_path / "data", state_root=tmp_path / "st")
     server = certo_server(**kw)
     assert (server.primary.provider, server.primary.certo_name) == (
@@ -225,7 +226,7 @@ def test_the_floors_certo_names_the_fast_model_then_ollama(tmp_path, monkeypatch
     assert server.model == role.certo_model and server.reasoning_effort == role.reasoning_effort
     assert server.fallback.for_task == f"ollama/{role.fallback.model}"
     assert getattr(server, "probe", None) is None  # no address: nothing to probe
-    s.write_text(s.read_text() + "OPENAI_LOCAL_HOST=http://dgx.example:8001/v1\n")
+    s.write_text(s.read_text() + "LOCAL_LLM_HOST=http://dgx.example:8001/v1\n")
     assert certo_server(**kw).probe is not None
 
 
@@ -239,14 +240,69 @@ def test_the_gateway_has_the_fast_server_only_where_its_address_is_set(
     s = tmp_path / "certo-mcp.env"
     s.write_text("CERTO_LLM_BASE_URL=http://dgx.example:11434\n")
     monkeypatch.setenv("FIRM_CERTO_SETTINGS", str(s))
-    monkeypatch.delenv("OLLAMA_HOST", raising=False)
-    monkeypatch.delenv("OPENAI_LOCAL_HOST", raising=False)
+    for name in HOST_NAMES:
+        monkeypatch.delenv(name, raising=False)
     ledger = Ledger(tmp_path / "ledger.sqlite")
     try:
         assert set(model_gateway(REPO / "config", ledger).providers) == {"ollama"}
-        monkeypatch.setenv("OPENAI_LOCAL_HOST", "http://dgx.example:8001/v1")
+        monkeypatch.setenv("LOCAL_LLM_HOST", "http://dgx.example:8001/v1")
         gw = model_gateway(REPO / "config", ledger)
         assert set(gw.providers) == {"ollama", "openai_local"}
         assert gw.providers["openai_local"].reasoning_effort == "none"
+    finally:
+        ledger.close()
+
+
+HOST_NAMES = ("LOCAL_LLM_HOST", "LOCAL_LLM_HOST_BACK", "OPENAI_LOCAL_HOST", "OLLAMA_HOST")
+
+
+def test_the_host_names_are_local_llm_host_and_its_back_up(tmp_path, monkeypatch) -> None:
+    """LOCAL_LLM_HOST is the fast server, LOCAL_LLM_HOST_BACK the Ollama fallback
+    (owner, 2026-12-21); each wins over the launcher's settings."""
+    from firm.control.research import model_gateway
+    from firm.ledger.store import Ledger
+    from verify_helpers import REPO
+
+    s = tmp_path / "certo-mcp.env"
+    s.write_text("CERTO_LLM_BASE_URL=http://settings.example:11434\n")
+    monkeypatch.setenv("FIRM_CERTO_SETTINGS", str(s))
+    for name in HOST_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("LOCAL_LLM_HOST", "http://fast.example:8001/v1")
+    monkeypatch.setenv("LOCAL_LLM_HOST_BACK", "http://back.example:11434")
+    ledger = Ledger(tmp_path / "ledger.sqlite")
+    try:
+        gw = model_gateway(REPO / "config", ledger)
+        assert gw.providers["ollama"].url == "http://back.example:11434/api/chat"
+        assert gw.providers["openai_local"].url == "http://fast.example:8001/v1/chat/completions"
+    finally:
+        ledger.close()
+
+
+def test_the_old_host_names_still_work_and_the_new_ones_win(tmp_path, monkeypatch) -> None:
+    """OPENAI_LOCAL_HOST and OLLAMA_HOST are read only when the new name is unset,
+    so an old .env keeps working until it is updated."""
+    from firm.control.research import model_gateway
+    from firm.ledger.store import Ledger
+    from verify_helpers import REPO
+
+    s = tmp_path / "certo-mcp.env"
+    s.write_text("OPENAI_LOCAL_HOST=http://old-fast.example:8001/v1\n")
+    monkeypatch.setenv("FIRM_CERTO_SETTINGS", str(s))
+    for name in HOST_NAMES:
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setenv("OLLAMA_HOST", "http://old-back.example:11434")
+    ledger = Ledger(tmp_path / "ledger.sqlite")
+    try:
+        gw = model_gateway(REPO / "config", ledger)
+        assert gw.providers["ollama"].url == "http://old-back.example:11434/api/chat"
+        assert (
+            gw.providers["openai_local"].url == "http://old-fast.example:8001/v1/chat/completions"
+        )
+        monkeypatch.setenv("LOCAL_LLM_HOST_BACK", "http://back.example:11434")
+        s.write_text("LOCAL_LLM_HOST=http://fast.example:8001/v1\n" + s.read_text())
+        gw = model_gateway(REPO / "config", ledger)
+        assert gw.providers["ollama"].url == "http://back.example:11434/api/chat"
+        assert gw.providers["openai_local"].url == "http://fast.example:8001/v1/chat/completions"
     finally:
         ledger.close()

@@ -279,8 +279,11 @@ One PR per phase, test-first:
       state, Telegram on): bus and paper run detached under `caffeinate`;
       urgent alert check passed (details in `private/TODO.md`). Exit check
       after 7 closed daily bars, from 2026-12-21 00:00 UTC.
-- [ ] Dependabot PR #56 (setup-uv 10.4.2, released 2026-12-03): merge
-      after the ~2-week supply-chain cooldown (from about 2026-12-17).
+- [x] (2026-12-18, merged) Dependabot PR #56 (setup-uv 10.4.2, released
+      2026-12-03), after the ~2-week supply-chain cooldown.
+- [ ] Drop the old model host names (`OPENAI_LOCAL_HOST`, `OLLAMA_HOST`)
+      once every machine's `.env` uses `LOCAL_LLM_HOST` / `LOCAL_LLM_HOST_BACK`
+      (DECISIONS 2026-12-21).
 - [ ] **H. The unattended run** (7+ closed bars) on the Linux box (24/7); strategy to choose then
       (a 1h-verified strategy trades often enough to exercise the plumbing).
       Starts only after G, N and F (owner order, 2026-11-17).
@@ -327,6 +330,10 @@ Still to build:
 - [ ] `firm data import` for files from other projects (legacy captures,
       described by a small YAML; research-only), first case the old
       abovethecharts CSVs (owner, 2026-11-20; see Milestone 1 follow-ups).
+      The owner keeps a separate data warehouse (its own project, its own
+      downloader; the firm never writes to it). Later (owner, 2026-12-20):
+      assess whether its series help research; if so, import them through
+      this command with a quality audit, never read them in place.
 - [ ] Incremental normalisation: rebuild only the year partitions touched by
       new captures; untouched partitions keep their files (same bytes, same
       names).
@@ -612,7 +619,7 @@ researcher agent, M5 methods library, M6 promotion gate).
       gateway; every call tagged, private-to-cloud refused without a per-run
       opt-in, monthly cloud budget (default £0), every call a MODEL_CALL
       ledger event; rule 8 invariant real (R3, 2026-11-19).
-  - [ ] M2/M4: wire the gateway in the research manager (OLLAMA_HOST from
+  - [ ] M2/M4: wire the gateway in the research manager (LOCAL_LLM_HOST_BACK from
         .env, ledger spend), and put every Certo run through the same gate
         (its model list checked before it starts; its `usage` logged as a
         MODEL_CALL). Owner command to grant a per-run opt-in (logged).

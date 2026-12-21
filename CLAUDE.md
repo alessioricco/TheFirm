@@ -131,7 +131,8 @@ an invariant test to make other work pass: stop and ask.
 - Concurrency: `asyncio`, one worker per market; CPU-heavy work (backtests,
   training) in separate processes so it never blocks a market worker.
 - Scout: Playwright headless Chromium in its own container on the DGX.
-- Models: Ollama on the DGX Spark (`OLLAMA_HOST` in `.env`); frontier
+- Models: local servers on the DGX Spark: a fast OpenAI-compatible one
+  (`LOCAL_LLM_HOST`) first, Ollama (`LOCAL_LLM_HOST_BACK`) as the fallback; frontier
   providers only through Certo's ladder and the egress gate. The judge is
   `d3` through Ollama's `/v1/systemone` endpoint. Model names come from
   config, never code.

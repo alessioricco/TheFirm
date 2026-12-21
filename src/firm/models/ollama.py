@@ -3,7 +3,7 @@
 One non-streaming `/api/chat` request per call; tokens come from Ollama's
 own counts (`prompt_eval_count`, `eval_count`). Local, so it costs £0 in
 money; its real cost is DGX time and tokens, which the gateway records.
-The host is passed in (OLLAMA_HOST, read by the composition root), never
+The host is passed in (LOCAL_LLM_HOST_BACK, read by the composition root), never
 written in code.
 """
 

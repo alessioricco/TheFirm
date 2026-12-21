@@ -691,7 +691,7 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   anything else exits 2); `serve` builds the sandboxed launcher
   (`certo_launch`) and runs it through `firm.models.certo.serve_stdio` (lock,
   stdio passed through): only `firm.models` starts Certo (rule 8). `model_gateway(
-  config_root, ledger)`: the egress gate with Ollama at `OLLAMA_HOST` (or
+  config_root, ledger)`: the egress gate with Ollama at `LOCAL_LLM_HOST_BACK` (or
   the launcher's `CERTO_LLM_BASE_URL`). `ResearchSession` (async context
   manager): the manager wired with all of it plus `real_datasets` (only
   versions built entirely from `api` captures; `real_data_only=False` for
@@ -734,7 +734,7 @@ Being built in the order of `docs/plans/milestone-3.md`. So far:
   Certo before 0.2.7 drops a named model for a plain one (a "skipped"
   MODEL_CALL). `models.certo.model_failed(status)`: state `error`, or
   finished with no verdict or `stuck`. `ResearchSession.code` probes
-  (`server.probe`, set by `certo_server` from `OPENAI_LOCAL_HOST`), runs
+  (`server.probe`, set by `certo_server` from `LOCAL_LLM_HOST`), runs
   `_attempt` (task + resumes), retries once on the fallback after a model
   failure or a `CertoError`, then goes back to the primary.
   `ModelGateway.chat` with no explicit target tries the role's model then its
@@ -896,7 +896,7 @@ target=None, opt_in=None)` (firm rule 8). A shared library: imports only
   calls.
 - `ollama.py`: `OllamaProvider(host)`, one non-streaming `/api/chat`
   request, tokens from `prompt_eval_count` / `eval_count`, cost £0. The host
-  comes from `OLLAMA_HOST` via the caller, never code.
+  comes from `LOCAL_LLM_HOST_BACK` via the caller, never code.
 - `certo.py` (M4): `CertoServer(command, workspace, models=, model=, sink=)`,
   the firm's Certo client. Certo calls a model itself, so it lives here and
   passes the same gate. `start()` takes an exclusive `flock` on
