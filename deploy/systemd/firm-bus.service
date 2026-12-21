@@ -1,6 +1,6 @@
 # The firm's message bus (`firm bus up`: a local nats-server with one login per
 # desk), supervised by the systemd user manager. Installed by
-# scripts/install_paper_service.sh, which fills in @REPO@ and @UV@; see
+# scripts/install_paper_service.sh, which fills in @REPO@; see
 # deploy/README.md. nats-server must be on the user manager's PATH
 # (`systemctl --user show-environment`), e.g. in ~/.local/bin.
 
@@ -13,7 +13,9 @@ StartLimitIntervalSec=0
 Type=exec
 WorkingDirectory=@REPO@
 Environment=PYTHONUNBUFFERED=1
-ExecStart=@UV@ run --frozen firm bus up
+# The checkout's own environment (`uv sync` first), not `uv run`: a snap uv
+# can't start under NoNewPrivileges, and nothing needs resolving at runtime.
+ExecStart=@REPO@/.venv/bin/firm bus up
 Restart=on-failure
 RestartSec=10
 # SIGTERM stops nats-server cleanly (JetStream flushed).
