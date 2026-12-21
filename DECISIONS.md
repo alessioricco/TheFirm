@@ -1924,3 +1924,37 @@ Ollama.
 
 **Rejected.** A hard rename with no old names: the floor would stop with "no
 model server" on any machine whose `.env` wasn't updated in the same moment.
+
+## 2026-12-21 — The firm moves to the DGX; one writer per store
+
+**Context.** The owner's FinancialData warehouse lives on the DGX (turing),
+its only writer, with no copy on the Mac. The firm needs its historical bars
+from there. Two ways were weighed: the firm stays on the Mac and reads each
+series over SSH through a forced-command key, or the firm moves to the DGX
+and reads the warehouse locally through `fdata.access`, as quantlab does.
+CLAUDE.md and the SPEC already put the firm on the DGX, with the Mac for
+development.
+
+**Decision (owner).** Move the firm to the DGX. The store (data, state,
+private) is copied with rsync and a checksum compare, then checked there
+(ledger hash chain end to end, every dataset's checksums, the same state
+summary and paper status). The bus and the paper run start there as systemd
+user units. The floor starts Certo locally, inside the Linux sandbox,
+so the SSH forced command (`scripts/certo-host`) is no longer needed for it.
+The Mac copy gets a `FIRM_MOVED` marker in each root (`firm state
+mark-moved`): the ledger, the verifier's state and the data store refuse
+every write below it, so a stray run on the Mac can't fork the ledger or
+the trial count. Reads still work, to compare the copies. It is deleted only
+after the owner confirms. From the Mac, `scripts/firm-remote` runs the CLI
+there over ssh (host and folder in the git-ignored `private/firm-host.env`),
+and the `/firm-*` console commands use it. The dashboard's port is host
+configuration (`FIRM_DASHBOARD_PORT`), because 8765 is taken on the DGX.
+Backups: the owner's nightly backup covers the DGX folder that holds the
+firm.
+
+**Rejected.** The SSH read (a forced command serving the warehouse to the
+Mac): it works, but keeps the firm off the machine the SPEC puts it on and
+adds a key and a protocol to maintain. A read-only mount of the warehouse on
+the Mac: against the owner's "no copy on the Mac", and it needs macFUSE.
+Renaming the Mac's folders instead of a marker: a stray run would then start
+a fresh, empty ledger silently.

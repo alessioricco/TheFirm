@@ -1,0 +1,30 @@
+#!/bin/sh
+# Run the `firm` CLI on the machine that holds the firm, from a development
+# machine (owner, 2026-12-21: the firm runs on the DGX, the Mac develops).
+#
+#   scripts/firm-remote paper status
+#   scripts/firm-remote research list --json
+#
+# Where the firm runs is machine-specific, so it lives in a git-ignored file,
+# private/firm-host.env (see scripts/firm-host.env.example), or the environment:
+#   FIRM_SSH         the ssh host alias (from ~/.ssh/config)
+#   FIRM_REMOTE_DIR  the firm's checkout there
+# Nothing machine-specific is written here: the repo is public. Each argument
+# is quoted for the remote shell, so it arrives exactly as typed.
+set -eu
+
+here=$(cd "$(dirname "$0")" && pwd)
+repo=$(dirname "$here")
+settings="${FIRM_HOST_SETTINGS:-$repo/private/firm-host.env}"
+if [ -f "$settings" ]; then
+    # shellcheck disable=SC1090
+    . "$settings"
+fi
+: "${FIRM_SSH:?set FIRM_SSH (the ssh host where the firm runs) in $settings}"
+: "${FIRM_REMOTE_DIR:?set FIRM_REMOTE_DIR (the firm checkout there) in $settings}"
+
+quoted=""
+for arg in "$@"; do
+    quoted="$quoted '$(printf '%s' "$arg" | sed "s/'/'\\\\''/g")'"
+done
+exec ssh -o BatchMode=yes "$FIRM_SSH" "cd $FIRM_REMOTE_DIR && exec uv run firm$quoted"

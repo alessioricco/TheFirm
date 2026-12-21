@@ -3,6 +3,11 @@ description: One summary of the firm - paper runs, feeds, kill switches, bus, re
 argument-hint: "[--json for raw output]"
 ---
 
+**Where the firm runs.** If `private/firm-host.env` exists, the firm runs on
+another machine (the DGX since 2026-12-21): run each `firm ...` below as
+`scripts/firm-remote ...` (outside the sandbox: it uses ssh). Without that
+file, run them locally as written.
+
 Give the owner one short status of the firm (docs/CLAUDE_CODE.md). Reading
 results is covered by the owner's standing opt-in (DECISIONS 2026-11-20,
 option a): status, P&L, fills, verdicts and dossiers are fine; never open

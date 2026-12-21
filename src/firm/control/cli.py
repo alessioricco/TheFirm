@@ -17,7 +17,13 @@ from firm import __version__
 
 EXIT_ERROR = 3
 EXIT_REFUSED = 4  # the deployment gate said no: a supervisor must not retry
-DASHBOARD_PORT = 8765
+DASHBOARD_PORT = 8765  # default; a machine where it is taken sets FIRM_DASHBOARD_PORT in .env
+
+
+def _dashboard_port() -> int:
+    import os
+
+    return int(os.environ.get("FIRM_DASHBOARD_PORT") or DASHBOARD_PORT)
 
 
 def _cmd_version(args: argparse.Namespace) -> int:
@@ -368,6 +374,33 @@ def _cmd_state_backfill(args: argparse.Namespace) -> int:
     attached = sum(b.status == "attached" for b in done)
     verb = "would attach" if args.dry_run else "attached"
     print(f"{verb} returns to {attached} of {len(done)} trial(s); no trial counted")
+    return 0
+
+
+def _cmd_state_mark_moved(args: argparse.Namespace) -> int:
+    """Mark this machine's state and data roots as moved: they refuse writes from now on."""
+    from datetime import UTC, datetime
+
+    from firm.core.moved import MOVED_FILE, StoreMovedError, mark_moved
+    from firm.data.store import data_root
+    from firm.verify.state import state_root
+
+    roots = [state_root(args.state_root), data_root(args.root)]
+    missing = [r for r in roots if not r.is_dir()]
+    if missing:
+        print(f"no such folder: {', '.join(map(str, missing))}", file=sys.stderr)
+        return 2
+    if not args.confirm:
+        for r in roots:
+            print(f"would mark {r} as moved to {args.to} ({MOVED_FILE}); add --confirm")
+        return 0
+    now = datetime.now(UTC)
+    for r in roots:
+        try:
+            print(f"marked {mark_moved(r, to=args.to, at=now)}")
+        except StoreMovedError as exc:
+            print(exc)
+    print("this copy is read-only now: run the firm where it moved")
     return 0
 
 
@@ -1056,6 +1089,16 @@ def build_parser() -> argparse.ArgumentParser:
     bf.add_argument("--state-root", help="default $FIRM_STATE_ROOT or ./state")
     bf.set_defaults(func=_cmd_state_backfill)
 
+    mm = state.add_parser(
+        "mark-moved",
+        help="this copy of the state and data moved to another machine: refuse writes here",
+    )
+    mm.add_argument("--to", required=True, help="where it moved, e.g. host:folder")
+    mm.add_argument("--confirm", action="store_true", help="write the markers (else: dry run)")
+    mm.add_argument("--root", help="data store (default $FIRM_DATA_ROOT or ./data)")
+    mm.add_argument("--state-root", help="default $FIRM_STATE_ROOT or ./state")
+    mm.set_defaults(func=_cmd_state_mark_moved)
+
     led = sub.add_parser("ledger", help="the append-only ledger").add_subparsers(dest="ledger_cmd")
     for name, func, text in (
         ("show", _cmd_ledger_show, "the latest events"),
@@ -1116,7 +1159,7 @@ def build_parser() -> argparse.ArgumentParser:
     ).add_subparsers(dest="dashboard_cmd")
     dserve = dash.add_parser("serve", help="serve the dashboard in the foreground (Ctrl-C stops)")
     dserve.add_argument("--host", default="127.0.0.1", help="loopback only (default 127.0.0.1)")
-    dserve.add_argument("--port", type=int, default=DASHBOARD_PORT)
+    dserve.add_argument("--port", type=int, default=_dashboard_port())
     dserve.add_argument("--config", default="config")
     dserve.add_argument("--root", help="data store (default $FIRM_DATA_ROOT or ./data)")
     dserve.add_argument(
@@ -1124,7 +1167,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     dserve.set_defaults(func=_cmd_dashboard_serve)
     durl = dash.add_parser("url", help="print the one-click login URL (contains the token)")
-    durl.add_argument("--port", type=int, default=DASHBOARD_PORT)
+    durl.add_argument("--port", type=int, default=_dashboard_port())
     durl.add_argument("--state-root", help="state (default $FIRM_STATE_ROOT or ./state)")
     durl.set_defaults(func=_cmd_dashboard_url)
 
