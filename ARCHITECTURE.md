@@ -86,7 +86,9 @@ datasets/ds-<sha12>.json
   instrument master maps them, with validity dates (point-in-time).
 - `.meta.json` per capture: provider, via (library), provider_symbol, kind,
   tf, request/endpoint, captured_at (null for legacy imports), sha256,
-  bytes, rows, price_adjustment, licence, tag (`private`).
+  bytes, rows, price_adjustment, licence, tag (`private`), compression
+  (`none` | `zstd`: the data file is then `<name>.<fmt>.zst`; `sha256` and
+  `bytes` are always the payload as received).
 - Rows carry bar open and close time (UTC); `as_of` filters on close time.
   Rows carry `captured_at`.
 - **Unadjusted prices only** in normalized; corporate actions in
@@ -168,6 +170,12 @@ Gotchas:
   all-`api` series), `build_series` (normalise + freeze one series),
   `gaps` (missing bars on a fixed grid). CLI: `control/data_cli.py`
   (`firm data list|fetch|update`; `_fetcher`/`_now` are the test seams).
+- `compact.py` (2026-12-21): `compress_captures(root, kind=, provider=,
+  dry_run=)` stores older captures zstd-compressed (pyarrow's codec, level
+  10, deterministic): payload checked, `.zst` written once and read back,
+  sidecar replaced (`compression: zstd`; `sha256`/`bytes` stay the
+  payload's), old file deleted. The only rewrite in `raw/`, and the payload
+  never changes. `Capture.read()` decompresses; live feeds write `zstd`.
 - `reference.py`: `InstrumentRecord` (firm ID, provider symbols, listed /
   delisted, `status(as_of)`), versioned files, `resolve(provider, symbol)`.
 - `normalize.py`: captures → Parquet (`BAR_SCHEMA`, `TRADE_SCHEMA`), merge

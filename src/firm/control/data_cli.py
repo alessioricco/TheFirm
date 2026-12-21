@@ -148,9 +148,41 @@ def _cmd_update(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_compress(args: argparse.Namespace) -> int:
+    from firm.data.compact import compress_captures
+    from firm.data.store import data_root
+
+    root = data_root(args.root)
+    kind = None if args.kind == "all" else args.kind
+    r = compress_captures(root, kind=kind, provider=args.provider, dry_run=args.dry_run)
+    mb = 1_000_000
+    if args.dry_run:
+        print(f"would compress {r.compressed} capture(s), {r.bytes_before / mb:.1f} MB as received")
+    else:
+        print(
+            f"compressed {r.compressed} capture(s): {r.bytes_before / mb:.1f} MB -> "
+            f"{r.bytes_after / mb:.1f} MB (each checked against its checksum)"
+        )
+    if r.leftovers_removed:
+        print(f"removed {r.leftovers_removed} uncompressed file(s) left by an interrupted run")
+    for why in r.refused:
+        print(f"left alone: {why}")
+    return 1 if r.refused else 0
+
+
 def add_data_store_parsers(data: Any) -> None:
-    """Add `list`, `fetch`, `update` under `firm data`."""
+    """Add `list`, `fetch`, `update`, `compress-captures` under `firm data`."""
     from firm.data import providers
+
+    cc = data.add_parser(
+        "compress-captures",
+        help="store raw captures zstd-compressed, losslessly (checked one by one)",
+    )
+    cc.add_argument("--root", help="data store (default $FIRM_DATA_ROOT or ./data)")
+    cc.add_argument("--kind", default="trades", help="kind of capture (default trades; all: every)")
+    cc.add_argument("--provider", help="only this provider (e.g. coinbase_ws)")
+    cc.add_argument("--dry-run", action="store_true", help="count only, change nothing")
+    cc.set_defaults(func=_cmd_compress)
 
     lst = data.add_parser("list", help="the bar series in the store, and how recent each is")
     lst.add_argument("--root", help="data store (default $FIRM_DATA_ROOT or ./data)")
