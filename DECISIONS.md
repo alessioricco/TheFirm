@@ -2000,3 +2000,25 @@ rule on raw data says so (this PR).
 **Rejected.** Deleting by size instead of age (harder to reason about). Keeping
 only a normalised Parquet of old trades (nothing reads it either; it can be
 built from what's kept if trade research starts). Deleting without a log.
+
+## 2026-12-21 — Cimento reads verdict metrics (`firm verdicts --json`)
+
+**Context.** Cimento, the owner's supervising session for quantlab and the
+firm, rebuilds a picture of each app every 6 hours through the firm's CLI only
+(`state show --json`, `paper status --json`). `state show` gives each verdict's
+outcome but not the numbers behind it. Verdict metrics are results, which the
+firm tags private; until now only Claude Code (on the owner's request) and the
+senior quant (outcome and failed check names) read them.
+
+**Decision (owner, 2026-12-21: "yes cimento can read").** A read-only `firm
+verdicts --json`: per verdict, each check's status, numeric metrics and
+thresholds, the failed checks, the trial count, the period and whether the
+hidden period was opened. Never code, parameters, trial IDs or a check's
+free-text detail (it can name a parameter). Thresholds are the ones the
+verdict was judged under, found by the report's config hash (current file or
+git history), else reported unknown, never today's values for an old verdict.
+Agent-written fields are listed in `untrusted_text`.
+
+**Rejected.** Widening `state show --json` (other readers rely on its shape).
+Including check details (free text, may carry parameters). Reporting today's
+thresholds for every verdict (wrong after a config change).

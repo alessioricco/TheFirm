@@ -1006,6 +1006,12 @@ target=None, opt_in=None)` (firm rule 8). A shared library: imports only
   heartbeat, halts, trades and net P&L via `journal.trades_from_ledger` (a
   ledger the rebuild refuses reports its error instead of failing);
   `describe()` for `firm paper status`.
+- `verdicts.py`: `verdict_summaries(state_root, config_root)` for `firm
+  verdicts`: per report, numbers, statuses and IDs only (never parameters,
+  code hashes, trial IDs or a check's `detail`, which can name a parameter).
+  Thresholds are looked up by the report's `config_sha256`: the current
+  `config/verify/<name>.yaml`, then its git history, else `unknown`. Adding a
+  check means adding its config section to `_SECTION`.
 - `paper.py`: `PaperRun` (`firm paper run`), the composition root for one
   market on paper. With `bus` (the CLI default; `--no-bus` turns it off)
   risk, execution and the notifier each log in as themselves and talk only
