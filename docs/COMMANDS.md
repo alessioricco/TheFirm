@@ -354,6 +354,37 @@ uv run firm verify \
 
 Exit code: 0 pass, 1 fail, 2 unverified (including a sandbox that failed), 3 error.
 
+## firm verdicts
+
+Each verdict's metrics, read-only (owner, 2026-12-21: Cimento may read them).
+For every report in `<state>/reports`: outcome, dataset, period (window,
+hidden-period start, bar counts), headline metrics (net, gross and stressed
+Sharpe, return, max drawdown, turnover, excess over buy and hold, deflated
+Sharpe, out-of-sample Sharpe, return and drawdown), every check with its
+status, numeric metrics and the thresholds it was held to, the failed and
+not-run checks, the trial count it was deflated for, and whether the hidden
+period was opened. It never shows strategy code, parameters, trial IDs or
+check details. `trades` is null: reports don't record a trade count. Return,
+drawdown and excess over holding come from the buy-and-hold check, so they are
+null in reports issued before it existed (2026-12-14).
+
+Thresholds come from the verifier config the report's `config_sha256` names:
+the current file if it matches (`thresholds_source: current_config`), else the
+matching version in its git history (`git:<commit>`), else `unknown` and null
+thresholds. `untrusted_text` lists the fields written by research agents
+(`strategy_id`).
+
+| Option | Meaning |
+| --- | --- |
+| `--state-root` | state folder |
+| `--config` | config root, for the thresholds (default `config`) |
+| `--json` | machine-readable output (schema `firm.verdicts/1`) |
+
+```bash
+uv run firm verdicts
+uv run firm verdicts --json | jq '.verdicts[] | {verdict_id, outcome, failed_checks}'
+```
+
 ## firm state
 
 ### firm state show

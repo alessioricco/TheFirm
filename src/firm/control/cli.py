@@ -431,6 +431,30 @@ def _cmd_state_show(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_verdicts(args: argparse.Namespace) -> int:
+    from firm.control.verdicts import SCHEMA, verdict_summaries
+    from firm.verify.state import state_root
+
+    rows = verdict_summaries(state_root(args.state_root), Path(args.config))
+    if args.json:
+        print(json.dumps({"schema": SCHEMA, "verdicts": rows}, indent=1, sort_keys=True))
+        return 0
+    if not rows:
+        print("no verdicts")
+    for r in rows:
+        h = r["headline"]
+        fmt = lambda v: "-" if v is None else f"{v:.3f}"  # noqa: E731
+        print(
+            f"{r['verdict_id']}  {str(r['outcome']).upper():<10} {r['strategy_id']} "
+            f"{r['instruments']} {r['timeframe']}  net Sharpe {fmt(h['net_sharpe'])}  "
+            f"OOS {fmt(h['oos_sharpe'])}  DSR {fmt(h['deflated_sharpe'])}  "
+            f"trials {r['trials']['deflated_for']}"
+        )
+        if r["failed_checks"]:
+            print(f"  failed: {', '.join(r['failed_checks'])}")
+    return 0
+
+
 def _ledger(args: argparse.Namespace):  # type: ignore[no-untyped-def]
     from firm.ledger.sink import ledger_path
     from firm.ledger.store import Ledger
@@ -1070,6 +1094,11 @@ def build_parser() -> argparse.ArgumentParser:
     show.add_argument("--state-root", help="default $FIRM_STATE_ROOT or ./state")
     show.add_argument("--json", action="store_true")
     show.set_defaults(func=_cmd_state_show)
+    vds = sub.add_parser("verdicts", help="each verdict's metrics, thresholds and failed checks")
+    vds.add_argument("--state-root", help="default $FIRM_STATE_ROOT or ./state")
+    vds.add_argument("--config", default="config", help="config root (the verifier thresholds)")
+    vds.add_argument("--json", action="store_true", help="machine-readable output")
+    vds.set_defaults(func=_cmd_verdicts)
     bf = state.add_parser(
         "backfill-returns",
         help="returns for older trials of one strategy (re-runs them; counts nothing)",
