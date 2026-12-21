@@ -32,8 +32,8 @@ def test_the_command_parses_as_a_paper_run() -> None:
     conf = _conf()
     line = re.sub(r"\$\{?(FIRM_[A-Z_]+)\}?", lambda m: conf[m.group(1)], _setting("ExecStart"))
     argv = shlex.split(line)
-    assert argv[:4] == ["@UV@", "run", "--frozen", "firm"]
-    args = build_parser().parse_args(argv[4:])
+    assert argv[0] == "@REPO@/.venv/bin/firm"  # not `uv run`: see the unit
+    args = build_parser().parse_args(argv[1:])
     assert (args.command, args.paper_cmd) == ("paper", "run")
     assert args.hours is None  # runs until stopped: a restart must not reset a timer
 
@@ -46,7 +46,7 @@ def test_a_refusal_is_never_retried() -> None:
 
 def test_the_bus_unit_runs_firm_bus_up_and_the_paper_unit_waits_for_it() -> None:
     bus = (REPO / "deploy" / "systemd" / "firm-bus.service").read_text()
-    assert "ExecStart=@UV@ run --frozen firm bus up" in bus
+    assert "ExecStart=@REPO@/.venv/bin/firm bus up" in bus
     assert "KillSignal=SIGTERM" in bus
     paper = UNIT
     assert "Wants=firm-bus.service" in paper and "After=firm-bus.service" in paper
@@ -56,3 +56,11 @@ def test_the_example_never_sets_empty_telegram_values() -> None:
     """An empty value in the settings file wins over .env (it is 'set'): alerts off."""
     for line in CONF.splitlines():
         assert not line.startswith("TELEGRAM_"), line
+
+
+def test_the_units_run_the_checkouts_venv_and_keep_their_hardening() -> None:
+    """A snap uv exits at once under NoNewPrivileges (found on the DGX, 2026-12-21)."""
+    for name in ("firm-paper@.service", "firm-bus.service"):
+        text = (REPO / "deploy" / "systemd" / name).read_text()
+        assert "@UV@" not in text and "uv run" not in text.split("ExecStart=")[1]
+        assert "NoNewPrivileges=yes" in text
