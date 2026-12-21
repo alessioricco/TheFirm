@@ -64,3 +64,17 @@ def test_the_units_run_the_checkouts_venv_and_keep_their_hardening() -> None:
         text = (REPO / "deploy" / "systemd" / name).read_text()
         assert "@UV@" not in text and "uv run" not in text.split("ExecStart=")[1]
         assert "NoNewPrivileges=yes" in text
+
+
+def test_the_retention_timer_purges_then_compresses_daily() -> None:
+    service = (REPO / "deploy" / "systemd" / "firm-data-retention.service").read_text()
+    starts = [ln for ln in service.splitlines() if ln.startswith("ExecStart=")]
+    assert starts == [
+        "ExecStart=@REPO@/.venv/bin/firm data purge --confirm",
+        "ExecStart=@REPO@/.venv/bin/firm data compress-captures",
+    ]
+    for line in starts:
+        args = build_parser().parse_args(shlex.split(line.split("/.venv/bin/firm ", 1)[1]))
+        assert args.command == "data"
+    timer = (REPO / "deploy" / "systemd" / "firm-data-retention.timer").read_text()
+    assert "OnCalendar=*-*-* 01:30:00 UTC" in timer and "Persistent=true" in timer

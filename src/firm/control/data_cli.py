@@ -170,6 +170,36 @@ def _cmd_compress(args: argparse.Namespace) -> int:
     return 1 if r.refused else 0
 
 
+def _cmd_purge(args: argparse.Namespace) -> int:
+    from datetime import UTC, datetime
+
+    from firm.core.config import load_retention
+    from firm.data.retention import purge_live_trades
+    from firm.data.store import data_root
+
+    rule = load_retention(Path(args.config))
+    r = purge_live_trades(
+        data_root(args.root), rule, now=datetime.now(UTC), dry_run=not args.confirm
+    )
+    keep = f"older than {rule.live_trades_keep_days} days (config/data/retention.yaml)"
+    if not args.confirm:
+        size = sum(c.path.stat().st_size for c in r.purged) / 1_000_000
+        print(
+            f"would delete {len(r.purged)} live trade capture(s) {keep}, {size:.1f} MB; "
+            "add --confirm"
+        )
+    else:
+        print(
+            f"deleted {len(r.purged)} live trade capture(s) {keep}, "
+            f"{r.bytes_freed / 1_000_000:.1f} MB freed"
+        )
+        if r.log is not None:
+            print(f"listed in {r.log}")
+    if r.kept_cited:
+        print(f"kept {r.kept_cited} old capture(s) a dataset version cites")
+    return 0
+
+
 def add_data_store_parsers(data: Any) -> None:
     """Add `list`, `fetch`, `update`, `compress-captures` under `firm data`."""
     from firm.data import providers
@@ -183,6 +213,15 @@ def add_data_store_parsers(data: Any) -> None:
     cc.add_argument("--provider", help="only this provider (e.g. coinbase_ws)")
     cc.add_argument("--dry-run", action="store_true", help="count only, change nothing")
     cc.set_defaults(func=_cmd_compress)
+
+    pu = data.add_parser(
+        "purge",
+        help="delete old live trade captures per config/data/retention.yaml (dry run by default)",
+    )
+    pu.add_argument("--confirm", action="store_true", help="delete (without it: dry run)")
+    pu.add_argument("--config", default="config", help="config root (data/retention.yaml)")
+    pu.add_argument("--root", help="data store (default $FIRM_DATA_ROOT or ./data)")
+    pu.set_defaults(func=_cmd_purge)
 
     lst = data.add_parser("list", help="the bar series in the store, and how recent each is")
     lst.add_argument("--root", help="data store (default $FIRM_DATA_ROOT or ./data)")

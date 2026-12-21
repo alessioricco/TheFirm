@@ -149,6 +149,28 @@ uv run firm data compress-captures --provider coinbase_ws
 | `--dry-run` | count only, change nothing |
 | `--root` | data store (default `$FIRM_DATA_ROOT` or `./data`) |
 
+### firm data purge
+
+Deletes raw **live** trade captures (the streams' trades, written by the
+paper run) older than `live_trades_keep_days` in `config/data/retention.yaml`
+(owner, 2026-12-21: 30 days). A capture whose trades are in a dataset version
+is kept, so every dataset stays rebuildable from raw. REST captures, bars
+and everything else are never touched. Before deleting, it writes a purge
+log, `<data root>/purges/purge-<time>.json`, listing each capture with its
+checksum. Without `--confirm` it only says what it would delete. On the
+DGX, `firm-data-retention.timer` runs it daily (`deploy/README.md`).
+
+```bash
+uv run firm data purge              # dry run: what would go, and how many MB
+uv run firm data purge --confirm
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--confirm` | delete (without it: dry run) |
+| `--config` | config root (`data/retention.yaml`; default `config`) |
+| `--root` | data store (default `$FIRM_DATA_ROOT` or `./data`) |
+
 ### firm data list
 
 Lists every bar series in the store (one per provider, provider symbol and

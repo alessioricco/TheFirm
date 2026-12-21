@@ -85,6 +85,21 @@ journalctl --user -u firm-paper@crypto -f    # what it is doing
 - **No timer.** The unit has no `--hours`, because each restart would reset
   it. Stop it by hand when the run is over.
 
+## 4b. Retention of live trade captures
+
+The paper run captures every trade its streams receive (Coinbase BTC-USD:
+about a million a day). `firm-data-retention.timer` runs daily at 01:30 UTC:
+`firm data purge --confirm` deletes live trade captures older than
+`config/data/retention.yaml` allows (unless a dataset version cites them;
+each deletion is listed in `<data root>/purges/`), then `firm data
+compress-captures` compresses anything still stored uncompressed.
+
+```bash
+systemctl --user enable --now firm-data-retention.timer
+systemctl --user list-timers firm-data-retention.timer
+journalctl --user -u firm-data-retention -n 20
+```
+
 ## 5. Stop and check
 
 ```bash

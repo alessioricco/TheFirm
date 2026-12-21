@@ -61,6 +61,7 @@ data/
   datasets/    ds-<sha12>.json: frozen file lists + checksums that backtests cite
   reference/   instrument master: symbology, listings, delistings, corporate actions
   golden/      frozen test baselines (e.g. golden/ari_signals-03a8b8d/)
+  purges/      purge-<stamp>.json: what retention deleted (append-only list, checksums)
   research/    the private strategy store (milestone 3, see "research")
 ```
 
@@ -176,6 +177,13 @@ Gotchas:
   sidecar replaced (`compression: zstd`; `sha256`/`bytes` stay the
   payload's), old file deleted. The only rewrite in `raw/`, and the payload
   never changes. `Capture.read()` decompresses; live feeds write `zstd`.
+- `retention.py` (2026-12-21): `purge_live_trades(root, rule, now=,
+  dry_run=)` deletes stream-provider trade captures older than
+  `live_trades_keep_days`, except those whose `sha256[:8]` appears in a
+  dataset's trade files (`cited_captures`); writes
+  `purges/purge-<stamp>.json` (write once) before deleting. Bars and REST
+  captures are never touched. Daily on the DGX via
+  `deploy/systemd/firm-data-retention.timer`.
 - `reference.py`: `InstrumentRecord` (firm ID, provider symbols, listed /
   delisted, `status(as_of)`), versioned files, `resolve(provider, symbol)`.
 - `normalize.py`: captures → Parquet (`BAR_SCHEMA`, `TRADE_SCHEMA`), merge

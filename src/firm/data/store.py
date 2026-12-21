@@ -23,7 +23,7 @@ from firm.core.moved import refuse_if_moved
 from firm.core.timeframes import TIMEFRAME_SECONDS
 
 DATA_ROOT_ENV = "FIRM_DATA_ROOT"
-ZONES = ("raw", "normalized", "datasets", "reference", "golden")
+ZONES = ("raw", "normalized", "datasets", "reference", "golden", "purges")
 KINDS = frozenset({"bars", "trades", "book", "funding", "corporate_actions"})
 
 _KEY = re.compile(r"^[a-z][a-z0-9_]*$")
