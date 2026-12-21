@@ -3,8 +3,8 @@
 #
 #   scripts/install_paper_service.sh <name>     e.g. crypto
 #
-# Writes ~/.config/systemd/user/firm-paper@.service (this checkout's path and
-# uv filled in) and, if missing, ~/.config/firm/paper-<name>.conf from the
+# Writes ~/.config/systemd/user/firm-paper@.service and firm-bus.service (this
+# checkout's path and uv filled in) and, if missing, ~/.config/firm/paper-<name>.conf from the
 # example (mode 600). Starts nothing: that stays a manual step.
 set -euo pipefail
 
@@ -20,8 +20,10 @@ conf_dir="$HOME/.config/firm"
 conf="$conf_dir/paper-$name.conf"
 
 mkdir -p "$units" "$conf_dir"
-sed -e "s|@REPO@|$repo|g" -e "s|@UV@|$uv|g" \
-    "$repo/deploy/systemd/firm-paper@.service" > "$units/firm-paper@.service"
+for unit in firm-paper@.service firm-bus.service; do
+    sed -e "s|@REPO@|$repo|g" -e "s|@UV@|$uv|g" \
+        "$repo/deploy/systemd/$unit" > "$units/$unit"
+done
 if [ ! -e "$conf" ]; then
     (umask 077; cp "$repo/deploy/paper-run.conf.example" "$conf")
     echo "wrote $conf: fill it in before starting"
@@ -29,7 +31,7 @@ else
     echo "kept $conf"
 fi
 systemctl --user daemon-reload
-echo "installed $units/firm-paper@.service"
+echo "installed $units/firm-paper@.service and $units/firm-bus.service"
 cat <<NEXT
 
 Next (deploy/README.md):
@@ -40,6 +42,6 @@ Next (deploy/README.md):
          --market "\$FIRM_MARKET" --venue "\$FIRM_VENUE" --instrument "\$FIRM_INSTRUMENT" \\
          --tf "\$FIRM_TF" --hours 0.1
   3. sudo loginctl enable-linger $USER     # keep running when logged out
-  4. systemctl --user enable --now firm-paper@$name
+  4. systemctl --user enable --now firm-bus firm-paper@$name
   5. journalctl --user -u firm-paper@$name -f
 NEXT

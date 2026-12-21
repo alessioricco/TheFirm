@@ -19,8 +19,10 @@ FIRM_TF=1d
 # FIRM_PAPER_EXTRA=--lookback 300
 FIRM_PAPER_EXTRA=
 
-# Alerts to the owner (Telegram, milestone 2's minimal notifier). Empty: the
-# run goes on without alerts and says so at start. Find the chat ID once with
+# Alerts to the owner (Telegram, milestone 2's minimal notifier). Either set
+# them here or leave both lines commented out to take them from the checkout's
+# .env. Don't leave them empty: an empty value here wins over .env, and the run
+# goes on without alerts (it says so at start). Find the chat ID once with
 # `uv run firm notify chat-id`, then check delivery with `uv run firm notify test`.
-TELEGRAM_BOT_TOKEN=
-TELEGRAM_OWNER_CHAT_ID=
+# TELEGRAM_BOT_TOKEN=
+# TELEGRAM_OWNER_CHAT_ID=

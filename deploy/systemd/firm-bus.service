@@ -1,0 +1,25 @@
+# The firm's message bus (`firm bus up`: a local nats-server with one login per
+# desk), supervised by the systemd user manager. Installed by
+# scripts/install_paper_service.sh, which fills in @REPO@ and @UV@; see
+# deploy/README.md. nats-server must be on the user manager's PATH
+# (`systemctl --user show-environment`), e.g. in ~/.local/bin.
+
+[Unit]
+Description=The firm: message bus
+Documentation=file://@REPO@/deploy/README.md
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+WorkingDirectory=@REPO@
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@UV@ run --frozen firm bus up
+Restart=on-failure
+RestartSec=10
+# SIGTERM stops nats-server cleanly (JetStream flushed).
+KillSignal=SIGTERM
+TimeoutStopSec=30
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

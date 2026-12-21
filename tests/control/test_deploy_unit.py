@@ -42,3 +42,17 @@ def test_a_refusal_is_never_retried() -> None:
     assert _setting("Restart") == "on-failure"
     assert _setting("RestartPreventExitStatus") == str(EXIT_REFUSED)
     assert _setting("KillSignal") == "SIGTERM"  # the run's graceful stop
+
+
+def test_the_bus_unit_runs_firm_bus_up_and_the_paper_unit_waits_for_it() -> None:
+    bus = (REPO / "deploy" / "systemd" / "firm-bus.service").read_text()
+    assert "ExecStart=@UV@ run --frozen firm bus up" in bus
+    assert "KillSignal=SIGTERM" in bus
+    paper = UNIT
+    assert "Wants=firm-bus.service" in paper and "After=firm-bus.service" in paper
+
+
+def test_the_example_never_sets_empty_telegram_values() -> None:
+    """An empty value in the settings file wins over .env (it is 'set'): alerts off."""
+    for line in CONF.splitlines():
+        assert not line.startswith("TELEGRAM_"), line
