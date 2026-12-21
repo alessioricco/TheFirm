@@ -1,0 +1,16 @@
+# Deletes raw live trade captures older than config/data/retention.yaml allows
+# (`firm data purge --confirm`), then compresses any capture still stored
+# uncompressed. Run daily by firm-data-retention.timer. Installed by
+# scripts/install_paper_service.sh (@REPO@ filled in); see deploy/README.md.
+
+[Unit]
+Description=The firm: retention of raw live trade captures
+Documentation=file://@REPO@/deploy/README.md
+
+[Service]
+Type=oneshot
+WorkingDirectory=@REPO@
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@REPO@/.venv/bin/firm data purge --confirm
+ExecStart=@REPO@/.venv/bin/firm data compress-captures
+NoNewPrivileges=yes

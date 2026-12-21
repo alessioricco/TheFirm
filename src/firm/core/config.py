@@ -328,6 +328,13 @@ class DataQualityConfig(FirmModel):
         return f"{self.quality}-v{self.rule_version}-ratio{self.max_price_ratio:g}"
 
 
+class RetentionConfig(FirmModel):
+    """How long raw live trade captures are kept (`config/data/retention.yaml`)."""
+
+    retention: Id
+    live_trades_keep_days: int = Field(ge=1)
+
+
 class NotifyConfig(FirmModel):
     """How alerts reach the owner (`config/notify.yaml`). Owner-editable."""
 
@@ -575,6 +582,14 @@ def load_data_quality(root: Path, name: str = "default") -> DataQualityConfig:
     cfg = _validate(DataQualityConfig, path)
     if cfg.quality != name:
         raise ConfigError(f"{path}: quality {cfg.quality!r} must be {name!r}")
+    return cfg
+
+
+def load_retention(root: Path) -> RetentionConfig:
+    path = root / "data" / "retention.yaml"
+    cfg = _validate(RetentionConfig, path)
+    if cfg.retention != "default":
+        raise ConfigError(f"{path}: retention {cfg.retention!r} must be 'default'")
     return cfg
 
 

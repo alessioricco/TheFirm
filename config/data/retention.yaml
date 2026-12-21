@@ -1,0 +1,9 @@
+# Retention of raw live trade captures (owner, 2026-12-21).
+# The paper run captures every trade its live streams receive (Coinbase
+# BTC-USD: about a million a day). Nothing reads them back today: datasets are
+# bars only and the run uses live trades in memory. `firm data purge` deletes
+# live trade captures older than this, unless a dataset version cites them,
+# and lists every deletion in <data root>/purges/. REST captures, bars and
+# everything else are never touched. Read by deterministic code only.
+retention: default
+live_trades_keep_days: 30

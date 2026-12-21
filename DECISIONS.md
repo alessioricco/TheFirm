@@ -1981,3 +1981,22 @@ reused).
 **Rejected.** Keeping only the fields a fill needs (it breaks "raw as
 received"). A new dependency (`zstandard`) when pyarrow already ships the
 codec. Compressing bar captures by default (they are tiny); `--kind all` can.
+
+## 2026-12-21 — Retention: raw live trade captures kept 30 days
+
+**Context.** Even compressed, the live streams' trade captures grow by about
+50 MB a day, and nothing reads them back. Datasets are bars only, the paper
+run uses live trades in memory, and deep trade history for research would
+come from a paid vendor (SPEC). Owner: delete them if they won't be reused.
+
+**Decision (owner).** `config/data/retention.yaml`: live trade captures (a
+stream provider's `kind=trades`) are kept 30 days, then deleted by `firm data
+purge`. A daily timer runs it on the DGX, followed by `compress-captures`.
+A capture a dataset version cites is kept, so every dataset stays
+rebuildable from raw. Before deleting, an append-only purge log lists each
+capture with its checksum. REST captures and bars are never purged. The SPEC
+rule on raw data says so (this PR).
+
+**Rejected.** Deleting by size instead of age (harder to reason about). Keeping
+only a normalised Parquet of old trades (nothing reads it either; it can be
+built from what's kept if trade research starts). Deleting without a log.

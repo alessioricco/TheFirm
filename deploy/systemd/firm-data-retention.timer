@@ -1,0 +1,11 @@
+# Daily at 01:30 UTC, after the 00:00 UTC bar (see firm-data-retention.service).
+
+[Unit]
+Description=The firm: daily retention of raw live trade captures
+
+[Timer]
+OnCalendar=*-*-* 01:30:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target
