@@ -263,7 +263,10 @@ def capture_methods(root: Path, version: str) -> dict[str, int]:
     """
     manifest = open_dataset(root, version).manifest
     methods: dict[str, str] = {}
-    for meta_path in sorted((root / "raw").glob("**/*.meta.json")):
+    # only the kinds the dataset holds: live trade captures are tens of thousands
+    kinds = sorted({f.kind for f in manifest.files})
+    metas = [p for k in kinds for p in (root / "raw").glob(f"provider=*/kind={k}/**/*.meta.json")]
+    for meta_path in sorted(metas):
         meta = json.loads(meta_path.read_text())
         methods[meta["sha256"][:8]] = meta["capture_method"]
     out: dict[str, int] = {}

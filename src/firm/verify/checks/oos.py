@@ -23,6 +23,7 @@ def run(ctx: VerifyContext, in_sample_sharpe: float) -> CheckResult:
         ctx.full["close_time"].iloc[-1].isoformat(),
     ]
     opening = ctx.vault.request(
+        hidden_from=ctx.full["open_time"].iloc[ctx.oos_start].to_pydatetime(),
         strategy_id=ctx.strategy_id,
         scope=ctx.scope,
         candidate_key=ctx.candidate_key,
@@ -41,6 +42,12 @@ def run(ctx: VerifyContext, in_sample_sharpe: float) -> CheckResult:
             f"{ctx.strategy_id} in scope {ctx.scope}; it can't be reused",
         )
     if opening.access == "first_opening":
+        # These bars are seen now for every dataset of the asset, on any venue.
+        hidden_from = ctx.full["open_time"].iloc[ctx.oos_start].to_pydatetime()
+        for key in ctx.boundary_keys:
+            ctx.vault.record_boundary(
+                key, hidden_from, strategy_id=ctx.strategy_id, scope=ctx.scope, at=ctx.now
+            )
         # A trial the moment the vault grants it, before any signals are computed:
         # if that then fails (a sandbox dies), the retry is a replay and would
         # never count it (firm rule 5).

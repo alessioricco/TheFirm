@@ -397,6 +397,28 @@ reports.
 | `--state-root` | state folder |
 | `--json` | machine-readable output |
 
+### firm state seed-boundaries
+
+Hidden-period boundaries per asset for openings made before boundaries were
+recorded (owner, 2026-12-21; see DECISIONS). It reads every report whose hidden
+period was opened, plus openings that recorded where their hidden period began,
+and proposes one boundary per asset key (`BTC`, or `synthetic:BTC` for
+all-synthetic data): the earliest. A report whose dataset is no longer in the
+store is listed and skipped, never guessed. Without `--confirm` it only says
+what it would record; it counts no trial and changes no verdict. Boundaries
+only ever move earlier, so running it again records nothing new.
+
+| Option | Meaning |
+| --- | --- |
+| `--state-root` | state folder |
+| `--root` | data store, to tell real from synthetic datasets |
+| `--confirm` | write the boundaries (default: dry run) |
+
+```bash
+uv run firm state seed-boundaries            # dry run
+uv run firm state seed-boundaries --confirm
+```
+
 ### firm state mark-moved
 
 Marks this machine's copy of the store as moved to another machine (owner,

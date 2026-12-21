@@ -40,6 +40,7 @@ from firm.core.events import NULL_SINK, EventSink
 from firm.core.timeframes import periods_per_year
 from firm.sandbox.client import SandboxError
 from firm.verify.backtest import metrics
+from firm.verify.boundary import Split, hidden_split
 from firm.verify.checks import benchmark, costs, lookahead, oos, sensitivity, trials
 from firm.verify.context import VerifyContext
 from firm.verify.state import OosVault, TrialRegistry, oos_scope
@@ -62,6 +63,29 @@ def cost_bps(market: MarketProfile, fees: FeeSchedule) -> float:
 def split_in_sample(bars: pd.DataFrame, fraction: float) -> int:
     """Index of the first hidden bar: the last `fraction` of the window is held back."""
     return len(bars) - round(len(bars) * fraction)
+
+
+def resolve_split(
+    bars: pd.DataFrame,
+    fraction: float,
+    vault: OosVault,
+    strategy_id: str,
+    scope: str,
+    boundary_keys: Sequence[str],
+) -> Split:
+    """The first hidden bar with the asset boundaries applied (none without keys)."""
+    index = split_in_sample(bars, fraction)
+    if not boundary_keys:
+        return Split(index, "fraction", False)
+    opened, opened_from = vault.opening(strategy_id, scope)
+    return hidden_split(
+        bars,
+        index,
+        keys=boundary_keys,
+        boundaries=vault.boundaries(),
+        opened=opened,
+        opened_from=opened_from,
+    )
 
 
 def bars_fingerprint(bars: pd.DataFrame) -> str:
@@ -138,10 +162,17 @@ def verify(
     quarantined: int = 0,
     equivalent_keys: Mapping[str, str] | None = None,
     trial_periods: Callable[[TrialRecord], float | None] | None = None,
+    boundary_keys: Sequence[str] = (),
 ) -> VerificationResult:
-    """`bars` are the whole evaluation window from the dataset (as_of applied)."""
+    """`bars` are the whole evaluation window from the dataset (as_of applied).
+    `boundary_keys` are the assets the bars follow (`firm.verify.boundary`): the
+    hidden period starts no later than their earliest boundary."""
     params: Mapping[str, Any] = candidate.spec.parameters
-    split = split_in_sample(bars, config.oos.fraction)
+    scope = oos_scope(candidate.strategy_id, candidate.spec.instruments, candidate.spec.timeframe)
+    hidden = resolve_split(
+        bars, config.oos.fraction, vault, candidate.strategy_id, scope, boundary_keys
+    )
+    split = hidden.index
     window = [bars["open_time"].iloc[0].isoformat(), bars["close_time"].iloc[-1].isoformat()]
     fingerprint = bars_fingerprint(bars)
     ctx = VerifyContext(
@@ -150,9 +181,7 @@ def verify(
         strategy_id=candidate.strategy_id,
         candidate_key=candidate_key(candidate.code_sha256, params, fingerprint),
         legacy_keys=(legacy_candidate_key(candidate.code_sha256, params, dataset_version, window),),
-        scope=oos_scope(
-            candidate.strategy_id, candidate.spec.instruments, candidate.spec.timeframe
-        ),
+        scope=scope,
         config_key=hashlib.sha256(
             f"{cost_bps(market, fees)!r}|{config_sha256}".encode()
         ).hexdigest()[:16],
@@ -169,6 +198,7 @@ def verify(
         now=now,
         equivalent_keys=dict(equivalent_keys or {}),
         trial_periods=trial_periods or (lambda _t: None),
+        boundary_keys=tuple(boundary_keys),
     )
 
     quality = CheckResult(
@@ -246,6 +276,7 @@ def verify(
             "bars_hidden": len(bars) - split,
             "quality_rule": quality_rule,
             "quarantined": quarantined,
+            **({"boundary": hidden.report(boundary_keys)} if boundary_keys else {}),
         },
         "costs": _round(
             {

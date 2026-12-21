@@ -45,6 +45,7 @@ def state_history(state: Path) -> list[tuple[str, int, str, dict[str, Any]]]:
     for kind, name, time_key in (
         ("trial", "trials.jsonl", "recorded_at"),
         ("vault", "oos_openings.jsonl", "at"),
+        ("vault", "oos_boundaries.jsonl", "at"),  # asset boundaries (verify.boundary)
     ):
         for rec in _read_jsonl(state / name):
             items.append((str(rec.get(time_key, "")), n, kind, rec))
