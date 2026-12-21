@@ -8,6 +8,9 @@ Description=The firm: paper run %i
 Documentation=file://@REPO@/deploy/README.md
 # Retry forever on errors (a network outage at boot); refusals stop it below.
 StartLimitIntervalSec=0
+# The run talks through the bus (unless FIRM_PAPER_EXTRA has --no-bus).
+Wants=firm-bus.service
+After=firm-bus.service
 
 [Service]
 Type=exec

@@ -3,6 +3,11 @@ description: What the data store holds - every bar series, how recent, and what 
 argument-hint: "[provider | provider symbol | tf to filter]"
 ---
 
+**Where the firm runs.** If `private/firm-host.env` exists, the firm runs on
+another machine (the DGX since 2026-12-21): run each `firm ...` below as
+`scripts/firm-remote ...` (outside the sandbox: it uses ssh). Without that
+file, run them locally as written.
+
 Show the owner the data store (docs/COMMANDS.md, "firm data"). Filter from
 the owner: `$ARGUMENTS` (empty: everything). Use
 `FIRM_DOTENV=0 .venv/bin/python -m firm.control.cli` for `firm` (the same as

@@ -292,6 +292,13 @@ ssh -N -L 8765:127.0.0.1:8765 you@firm-host     # on your computer; leave it run
 
 then run `firm dashboard url` on the firm's machine and open the link on
 your computer (it points at `127.0.0.1:8765`, which the tunnel forwards).
+`scripts/firm-remote dashboard url`, run in your own terminal, does the same
+without logging in there.
+
+If 8765 is taken on the firm's machine (another app uses it), set
+`FIRM_DASHBOARD_PORT` in that machine's `.env`. `serve` and `url` both use it,
+and the tunnel forwards that port on both ends:
+`ssh -N -L <port>:127.0.0.1:<port> you@firm-host`.
 Access over a private network such as Tailscale is planned; never open the
 port to the internet.
 

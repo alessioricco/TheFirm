@@ -3,6 +3,12 @@ description: Paper-trade a strategy that has a passing verdict - preflight check
 argument-hint: "VERDICT [HOURS] [here]"
 ---
 
+**Where the firm runs.** If `private/firm-host.env` exists, the firm runs on
+another machine (the DGX since 2026-12-21): run each `firm ...` below as
+`scripts/firm-remote ...` (outside the sandbox: it uses ssh), and start runs
+there as services (deploy/README.md), not as jobs of this session. Without
+that file, run them locally as written.
+
 Start a paper run of the strategy behind verdict `$ARGUMENTS`
 (docs/CLAUDE_CODE.md, section 4). Arguments: a verdict ID (`v-...`),
 optionally hours, optionally `here` to run it inside this session.

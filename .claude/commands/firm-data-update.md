@@ -3,6 +3,11 @@ description: Bring the downloaded data series up to date (only the new bars) and
 argument-hint: "[provider] [provider symbol] [tf]"
 ---
 
+**Where the firm runs.** If `private/firm-host.env` exists, the firm runs on
+another machine (the DGX since 2026-12-21): run each `firm ...` below as
+`scripts/firm-remote ...` (outside the sandbox: it uses ssh). Without that
+file, run them locally as written.
+
 Update the downloaded series in the git-ignored data store
 (docs/COMMANDS.md, "firm data update"). Filter from the owner:
 `$ARGUMENTS` (empty: every downloaded series). Use

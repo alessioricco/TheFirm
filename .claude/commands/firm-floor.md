@@ -3,6 +3,11 @@ description: The research floor - who runs, who waits, budgets, proposals; steer
 argument-hint: "[what you want, e.g. 'pause d-...' or 'approve p-...']"
 ---
 
+**Where the firm runs.** If `private/firm-host.env` exists, the firm runs on
+another machine (the DGX since 2026-12-21): run each `firm ...` below as
+`scripts/firm-remote ...` (outside the sandbox: it uses ssh). Without that
+file, run them locally as written.
+
 Show and steer the research floor (docs/CLAUDE_CODE.md, sections 3 and 7).
 Request from the owner: $ARGUMENTS (empty: just show it).
 

@@ -19,6 +19,7 @@ from typing import Any, Literal
 from pydantic import AwareDatetime, Field
 
 from firm.core.base import FirmModel, Id, Sha256
+from firm.core.moved import refuse_if_moved
 from firm.core.timeframes import TIMEFRAME_SECONDS
 
 DATA_ROOT_ENV = "FIRM_DATA_ROOT"
@@ -72,6 +73,7 @@ def sha256_bytes(data: bytes) -> str:
 
 def write_once(path: Path, data: bytes) -> bool:
     """Write `data` atomically. Same bytes already there: no-op. Different bytes: error."""
+    refuse_if_moved(path)  # one writer: a store that moved is read-only here
     if path.exists():
         if path.read_bytes() != data:
             raise StoreError(f"refusing to overwrite {path} with different content")

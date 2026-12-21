@@ -3,6 +3,11 @@ description: Download a new market data series (or backfill one) into the store 
 argument-hint: "<provider> <provider symbol> <firm instrument> [tf] [since YYYY-MM-DD]"
 ---
 
+**Where the firm runs.** If `private/firm-host.env` exists, the firm runs on
+another machine (the DGX since 2026-12-21): run each `firm ...` below as
+`scripts/firm-remote ...` (outside the sandbox: it uses ssh). Without that
+file, run them locally as written.
+
 Download a series into the git-ignored data store (docs/COMMANDS.md,
 "firm data fetch"). Request from the owner: `$ARGUMENTS`. Use
 `FIRM_DOTENV=0 .venv/bin/python -m firm.control.cli` for `firm`.

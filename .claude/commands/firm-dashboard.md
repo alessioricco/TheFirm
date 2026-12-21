@@ -3,6 +3,13 @@ description: Start the firm's dashboard in the background; you get the login lin
 argument-hint: "[stop]"
 ---
 
+**Where the firm runs.** If `private/firm-host.env` exists, the firm runs on
+another machine (the DGX since 2026-12-21): the dashboard runs there, as its
+service, on the port in that machine's `.env` (`FIRM_DASHBOARD_PORT`). Don't
+start one here: give the owner the tunnel and login commands from
+docs/DASHBOARD.md ("From another machine"), with `scripts/firm-remote
+dashboard url` run in their own terminal. Without that file, go on as below.
+
 Start (or, with `stop`, stop) the dashboard (docs/CLAUDE_CODE.md, section 5;
 docs/DASHBOARD.md). Use `FIRM_DOTENV=0 .venv/bin/python -m firm.control.cli`
 for `firm`.

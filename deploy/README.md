@@ -44,8 +44,10 @@ The machine running the paper service also needs the NATS server
 (`nats-server`, 2.10 or later): a release binary from
 github.com/nats-io/nats-server/releases, on the `PATH`. Check with
 `nats-server --version`. `firm paper run` talks through the bus by default
-and refuses to start without it; a systemd unit for `firm bus up` is still
-to do (TODO.md), so for now start the bus by hand or add `--no-bus`.
+and refuses to start without it. The installer also writes
+`firm-bus.service` (`firm bus up`); the paper unit wants it and starts after
+it. nats-server must be on the user manager's PATH
+(`systemctl --user show-environment`), e.g. in `~/.local/bin`.
 
 
 ```bash

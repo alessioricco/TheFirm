@@ -114,8 +114,9 @@ an invariant test to make other work pass: stop and ask.
   queue on the DGX. Trial counts are global across all experiments and go
   to the ledger.
 - Certo (owner, 2026-11-19): the firm starts Certo's MCP server itself with
-  the launcher `scripts/certo-mcp` (stdio, no Claude Code in between), **on
-  the Mac**, with the DGX's Ollama as its model server (research role
+  the launcher `scripts/certo-mcp` (stdio, no Claude Code in between), on
+  the machine that runs the floor (the Mac until 2026-12-21; the DGX since
+  the firm moved there, owner 2026-12-21), with the DGX's models as its servers (research role
   `qwen4:35b-a3b-q4_K_M` since 2026-12-12), rooted in the private store (`<data root>/research/certo`).
   Machine-specific settings in the git-ignored `private/certo-mcp.env`.
   Setup and rules: `docs/CERTO.md`. Never expose `certo mcp` or

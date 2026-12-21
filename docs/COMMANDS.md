@@ -318,6 +318,29 @@ reports.
 | `--state-root` | state folder |
 | `--json` | machine-readable output |
 
+### firm state mark-moved
+
+Marks this machine's copy of the store as moved to another machine (owner,
+2026-12-21: the firm moved from the Mac to the DGX). It writes a `FIRM_MOVED`
+file in the state root and in the data root. From then on the ledger, the
+verifier's state and the data store refuse every write below them, so a stray
+run on the old machine can't fork the ledger or the trial count. Reads still
+work, to compare the two copies until the old one is deleted. Without
+`--confirm` it only says what it would mark. The markers are never removed by
+code.
+
+```bash
+uv run firm state mark-moved --to "dgx:<firm folder>"            # dry run
+uv run firm state mark-moved --to "dgx:<firm folder>" --confirm
+```
+
+| Option | Meaning |
+| --- | --- |
+| `--to` | where the store moved (a description: host and folder) |
+| `--confirm` | write the markers (without it: dry run) |
+| `--root` | data store (default `$FIRM_DATA_ROOT` or `./data`) |
+| `--state-root` | default `$FIRM_STATE_ROOT` or `./state` |
+
 ### firm state backfill-returns
 
 Gives a strategy's older trials their per-bar returns, which the effective
@@ -1009,7 +1032,7 @@ Serves the dashboard in the foreground (Ctrl-C stops it).
 | Option | Meaning |
 | --- | --- |
 | `--host` | loopback only (default `127.0.0.1`); anything else is refused |
-| `--port` | default 8765 |
+| `--port` | default `$FIRM_DASHBOARD_PORT` (in `.env`), else 8765 |
 | `--config` | config root (`research.yaml`) |
 | `--root` | data store (dossiers, instrument records) |
 | `--state-root` | state: ledger, token |
@@ -1036,7 +1059,7 @@ your browser, don't paste it anywhere else.
 
 | Option | Meaning |
 | --- | --- |
-| `--port` | the port `serve` uses (default 8765) |
+| `--port` | the port `serve` uses (default `$FIRM_DASHBOARD_PORT`, else 8765) |
 | `--state-root` | state (where the token is) |
 
 ```bash
@@ -1061,6 +1084,7 @@ Run with `uv run python scripts/<name>` (shell scripts directly).
 | `dashboard_demo.py` | Builds a demo for the dashboard from synthetic data only (a store, a real verification of the example strategy, a paper-run history with fills, dossiers in every stage). `--out DIR` (default `data-demo-dashboard`, git-ignored), `--force` to replace it. Prints the `firm dashboard serve` command for it. See [DASHBOARD.md](DASHBOARD.md#2-try-it-on-demo-data-first). |
 | `bus_smoke.py` | Starts a throwaway `nats-server` (a free port, a temporary folder: never your running bus) exactly as `firm bus up` does and checks the bus end to end: the order path, heartbeats, durable delivery, alerts, the kill switch (a kill sent while risk was down still arrives; only control may send one), and that the server refuses what the permission table forbids. Run after changing `src/firm/bus/`. |
 | `check_repo.py` | The public-repo guard: no data, secrets, machine paths, big files, or strategy code outside `examples/strategies/`, `src/` and `tests/` (agent strategies live in the private store). `--staged` (pre-commit hook) or `--all` (CI). |
+| `firm-remote <firm args>` | From a development machine: runs `uv run firm <args>` in the firm's folder on the machine that holds the firm, over ssh, every argument quoted intact. Host alias and folder in `private/firm-host.env` (from `firm-host.env.example`). The `/firm-*` console commands use it when that file exists. Run directly: `scripts/firm-remote paper status`. |
 | `install_paper_service.sh <name>` | Linux only: installs the `firm-paper@<name>` systemd user unit and its config file (see `deploy/README.md`). Starts nothing. |
 
 ```bash

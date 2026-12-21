@@ -23,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from firm.core.domain import LedgerEvent, LedgerEventType
+from firm.core.moved import refuse_if_moved
 
 SCHEMA_VERSION = "1"
 
@@ -134,6 +135,7 @@ class Ledger:
     ) -> LedgerEvent:
         if not reason or not reason.strip():
             raise ValueError("every ledger event needs a reason")
+        refuse_if_moved(self.path)  # one writer: a ledger that moved is read-only here
         event_type = LedgerEventType(event_type)
         payload_json = _canonical(payload)
         eid = event_id or uuid.uuid4().hex

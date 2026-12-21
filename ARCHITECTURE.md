@@ -113,6 +113,11 @@ datasets/ds-<sha12>.json
 - Order path: `Verdict` → `OrderProposal` (`order.proposed`) →
   `RiskDecision` (`risk.decision`, names the proposal) → `build_intent()` →
   `OrderIntent` (`order.intent`) → adapter → `OrderUpdate` / `Fill`.
+- `moved.py`: one writer per store. `mark_moved(root, to=, at=)` writes a
+  `FIRM_MOVED` file (once); `refuse_if_moved(path)` raises `StoreMovedError`
+  for any path below a marked root. Called by `Ledger.append`, the verifier
+  state's `_append` and the data store's `write_once`, so a copy left on the
+  old machine can be read but never written (`firm state mark-moved`).
 - `config.py`: `JurisdictionProfile` (+`VenueStatus`), `MarketProfile`,
   `RiskProfile`, `FirmConfig`, `load_config(root, jurisdiction, markets,
   risk="default")`. Raises `ConfigError`. No clock access.

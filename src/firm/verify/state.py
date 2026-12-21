@@ -35,6 +35,7 @@ import numpy as np
 
 from firm.core.domain import LedgerEventType, TrialRecord
 from firm.core.events import NULL_SINK, EventSink
+from firm.core.moved import refuse_if_moved
 from firm.verify.effective import ReturnSeries
 from firm.verify.stats import rescale_sharpe
 
@@ -71,6 +72,7 @@ def check_state_version(root: Path, *, create: bool) -> None:
 
 
 def _append(path: Path, record: dict[str, Any]) -> None:
+    refuse_if_moved(path)  # one writer: state that moved is read-only here
     check_state_version(path.parent, create=True)
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("a", encoding="utf-8") as fh:
