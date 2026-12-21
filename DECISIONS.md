@@ -1907,3 +1907,20 @@ file (it may list cloud servers, whose ports would open). Sticky fallback for
 the rest of a floor run (the probe makes a dead server cheap to skip, and the
 fast one comes back on its own).
 
+
+## 2026-12-21 — Model server addresses: LOCAL_LLM_HOST and LOCAL_LLM_HOST_BACK
+
+**Context.** The addresses were named after the software (`OPENAI_LOCAL_HOST`
+for the fast server, `OLLAMA_HOST` for Ollama), and the fast one lived only in
+`private/certo-mcp.env`, so `.env` looked out of date to the owner.
+
+**Decision (owner).** `LOCAL_LLM_HOST` is the fast OpenAI-compatible server
+(with its `/v1`), tried first; `LOCAL_LLM_HOST_BACK` is the Ollama fallback.
+Either may be set in `.env` (the environment) or in `private/certo-mcp.env`;
+the environment wins. The old names are still read when the new one is unset,
+so an old `.env` keeps working; drop them once every machine has switched.
+`CERTO_LLM_BASE_URL` (Certo's own setting) stays as the last fallback for
+Ollama.
+
+**Rejected.** A hard rename with no old names: the floor would stop with "no
+model server" on any machine whose `.env` wasn't updated in the same moment.

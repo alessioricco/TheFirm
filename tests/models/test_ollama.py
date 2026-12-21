@@ -1,7 +1,7 @@
 """The Ollama adapter: one non-streaming /api/chat request, tokens from the reply.
 
 No network in tests: the transport is a fake. The host comes from the
-caller (OLLAMA_HOST in .env, read by the composition root), never from code.
+caller (LOCAL_LLM_HOST_BACK in .env, read by the composition root), never from code.
 """
 
 from __future__ import annotations

@@ -352,24 +352,36 @@ def certo_server(
     return server
 
 
-def _openai_local_host(settings: Mapping[str, str]) -> str | None:
-    """The fast OpenAI-compatible server's address (with its /v1), as this machine
-    reaches it: OPENAI_LOCAL_HOST in the environment or the launcher's settings."""
+def _host_setting(settings: Mapping[str, str], *names: str) -> str | None:
+    """The first of `names` set in the environment or the launcher's settings, each
+    name in turn (the environment wins for the same name), with a scheme."""
     import os
 
-    host = os.environ.get("OPENAI_LOCAL_HOST") or settings.get("OPENAI_LOCAL_HOST")
-    if host and "://" not in host:
-        host = f"http://{host}"
-    return host or None
+    for name in names:
+        host = os.environ.get(name) or settings.get(name)
+        if host:
+            return host if "://" in host else f"http://{host}"
+    return None
+
+
+# Model server addresses (owner, 2026-12-21): LOCAL_LLM_HOST is the fast
+# OpenAI-compatible server (with its /v1), LOCAL_LLM_HOST_BACK the Ollama fallback.
+# The old names are still read when the new one is unset (DECISIONS).
+FAST_HOST_NAMES = ("LOCAL_LLM_HOST", "OPENAI_LOCAL_HOST")
+BACK_HOST_NAMES = ("LOCAL_LLM_HOST_BACK", "OLLAMA_HOST")
+
+
+def _openai_local_host(settings: Mapping[str, str]) -> str | None:
+    """The fast OpenAI-compatible server's address (with its /v1), as this machine
+    reaches it: LOCAL_LLM_HOST in the environment or the launcher's settings."""
+    return _host_setting(settings, *FAST_HOST_NAMES)
 
 
 def model_gateway(config_root: Path, ledger: Ledger, *, repo: Path | None = None):  # type: ignore[no-untyped-def]
-    """The egress gate for research models: Ollama on the host in OLLAMA_HOST (or,
-    on the Mac, the one Certo's launcher uses), and the fast OpenAI-compatible
-    server where OPENAI_LOCAL_HOST is set (without it, its role goes to its
-    fallback); every call a MODEL_CALL event."""
-    import os
-
+    """The egress gate for research models: Ollama on the host in
+    LOCAL_LLM_HOST_BACK (or, on the Mac, the one Certo's launcher uses), and the
+    fast OpenAI-compatible server where LOCAL_LLM_HOST is set (without it, its role
+    goes to its fallback); every call a MODEL_CALL event."""
     from firm.core.config import load_models_config
     from firm.ledger.sink import LedgerSink
     from firm.ledger.spend import cloud_spend_gbp
@@ -379,11 +391,9 @@ def model_gateway(config_root: Path, ledger: Ledger, *, repo: Path | None = None
     from firm.models.openai_local import OpenAILocalProvider
 
     settings = certo_settings(repo or repo_root())
-    host = os.environ.get("OLLAMA_HOST") or settings.get("CERTO_LLM_BASE_URL")
+    host = _host_setting(settings, *BACK_HOST_NAMES, "CERTO_LLM_BASE_URL")
     if not host:
-        raise ValueError("no model server: set OLLAMA_HOST (docs/CERTO.md)")
-    if "://" not in host:
-        host = f"http://{host}"
+        raise ValueError("no model server: set LOCAL_LLM_HOST_BACK (docs/CERTO.md)")
     models = load_models_config(config_root)
     providers: dict[str, Any] = {"ollama": OllamaProvider(host)}
     fast = _openai_local_host(settings)

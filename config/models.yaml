@@ -1,6 +1,6 @@
 # Model choices: which model serves each role, and the egress policy.
 # Hosts and keys are NOT here: they live in .env or private/certo-mcp.env
-# (OLLAMA_HOST, OPENAI_LOCAL_HOST, provider keys).
+# (LOCAL_LLM_HOST: the fast server, LOCAL_LLM_HOST_BACK: Ollama; provider keys).
 # Model names are candidates from docs/SPEC.md "Models and hardware"; Certo's
 # benchmark on our own tasks picks the final ones. No code may hard-code a model.
 models: default

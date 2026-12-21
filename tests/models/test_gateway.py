@@ -165,7 +165,7 @@ def test_a_failing_call_goes_to_the_roles_fallback() -> None:
 
 def test_a_fast_server_with_no_host_goes_to_the_fallback() -> None:
     gw, _, sink = gateway()
-    del gw.providers["openai_local"]  # OPENAI_LOCAL_HOST not set
+    del gw.providers["openai_local"]  # LOCAL_LLM_HOST not set
     out = gw.chat(role="research", messages=MSG, tag=DataTag.PRIVATE)
     assert out.text == "ok"
     assert [r["outcome"] for r in calls(sink)] == ["refused", "ok"]

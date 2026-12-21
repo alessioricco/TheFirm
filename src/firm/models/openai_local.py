@@ -1,6 +1,6 @@
 """Adapter for a local OpenAI-compatible model server (the DGX's fast server,
 owner 2026-12-18), reached at a host from the machine's settings
-(OPENAI_LOCAL_HOST, with its `/v1`), never written in code.
+(LOCAL_LLM_HOST, with its `/v1`), never written in code.
 
 One non-streaming chat completion per call; tokens from the server's `usage`.
 Local, so it costs £0 in money. `answers()` tells the research session whether

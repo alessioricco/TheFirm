@@ -67,6 +67,7 @@ def certo_settings(repo: Path) -> dict[str, str]:
         "FIRM_CERTO_WORKSPACE",
         "FIRM_CERTO_SSH",
         "CERTO_MODELS_FILE",
+        "LOCAL_LLM_HOST",
         "OPENAI_LOCAL_HOST",
         "FIRM_CERTO_EXTRA_MODEL_URLS",
     ):
