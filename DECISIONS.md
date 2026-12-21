@@ -2022,3 +2022,32 @@ Agent-written fields are listed in `untrusted_text`.
 **Rejected.** Widening `state show --json` (other readers rely on its shape).
 Including check details (free text, may carry parameters). Reporting today's
 thresholds for every verdict (wrong after a config change).
+
+## 2026-12-21 — The hidden-period boundary per asset
+
+**Context.** The hidden period is opened once per strategy, instrument and
+timeframe. Bringing the FinancialData warehouse in adds datasets of the same
+assets from other venues and quote currencies (BTC-USDT, BTC-GBP), which
+carry the same price path. A new dataset reaching further back would put its
+own split later, so bars the firm has already opened would count as unseen
+again in its in-sample part.
+
+**Decision (owner, 2026-12-21, applies now).** Every first opening records a
+boundary for each asset it covers (the base of a pair: BTC for BTC-USD and
+BTC-USDT, any venue, derived datasets too). A new verification or research
+view hides from whichever comes first, its own fraction split or the asset's
+earliest boundary. Synthetic data keeps its own boundaries (`synthetic:BTC`);
+mixed or unknown provenance counts as real, which can only hide more. A scope
+already opened keeps the split it was opened with: new openings record their
+`hidden_from`, and older ones were all fraction splits, so replays still
+reproduce their sealed results byte for byte. Boundaries live in their own
+append-only log (`oos_boundaries.jsonl`, mirrored to the ledger) and only ever
+move earlier. `firm state seed-boundaries` seeds them from existing reports,
+counting no trial. The report records the asset keys and whether the boundary
+moved its split, nothing that changes between a first run and its replay.
+
+**Rejected.** Keeping boundaries per instrument (BTC-USDT would reopen BTC-USD's
+bars). Writing them into the openings log (it is firm rule 4's record, and its
+exact events are tested). Re-splitting opened scopes (breaks sealed replays).
+Guessing real or synthetic for a report whose dataset is gone (it is listed).
+The full cross-venue rule (other correlated assets) is a separate plan.

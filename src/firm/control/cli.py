@@ -422,12 +422,46 @@ def _cmd_state_show(args: argparse.Namespace) -> int:
     print("out-of-sample vault:")
     for strategy, counts in sorted(s["oos_vault"].items()):
         print(f"  {strategy}: " + ", ".join(f"{k}={v}" for k, v in sorted(counts.items())))
+    print("hidden-period boundaries per asset:")
+    for key, at in s["boundaries"].items():
+        print(f"  {key}: hidden from {at}")
     print(f"reports: {len(s['reports'])}")
     for r in s["reports"]:
         print(
             f"  {r['verdict_id']}  {str(r['outcome']).upper():<10} "
             f"{r['strategy_id']} on {r['dataset_version']}"
         )
+    return 0
+
+
+def _cmd_seed_boundaries(args: argparse.Namespace) -> int:
+    from firm.data.store import data_root
+    from firm.verify.boundary import earliest, seed_candidates
+    from firm.verify.state import OosVault, state_root
+
+    state = state_root(args.state_root)
+    seeds, unresolved = seed_candidates(state, data_root(args.root))
+    for u in unresolved:
+        print(f"skipped {u}: real or synthetic unknown")
+    vault = OosVault(state)
+    known = vault.boundaries()
+    todo = [
+        s for s in earliest(seeds).values() if s.key not in known or s.hidden_from < known[s.key]
+    ]
+    if not todo:
+        print("nothing to record: every opened hidden period already has its boundary")
+        return 0
+    now = datetime.now(UTC)
+    for s in sorted(todo, key=lambda s: s.key):
+        if not args.confirm:
+            print(f"would record {s.key} from {s.hidden_from.isoformat()} ({s.source})")
+            continue
+        vault.record_boundary(
+            s.key, s.hidden_from, strategy_id=s.strategy_id, scope=s.scope, at=now, source="seed"
+        )
+        print(f"recorded {s.key} from {s.hidden_from.isoformat()} ({s.source})")
+    if not args.confirm:
+        print("dry run: nothing written; add --confirm to record (no trial is counted)")
     return 0
 
 
@@ -1094,6 +1128,14 @@ def build_parser() -> argparse.ArgumentParser:
     show.add_argument("--state-root", help="default $FIRM_STATE_ROOT or ./state")
     show.add_argument("--json", action="store_true")
     show.set_defaults(func=_cmd_state_show)
+    sb = state.add_parser(
+        "seed-boundaries",
+        help="hidden-period boundaries per asset from openings made before they were recorded",
+    )
+    sb.add_argument("--state-root", help="default $FIRM_STATE_ROOT or ./state")
+    sb.add_argument("--root", help="data store (default $FIRM_DATA_ROOT or ./data)")
+    sb.add_argument("--confirm", action="store_true", help="write them (default: dry run)")
+    sb.set_defaults(func=_cmd_seed_boundaries)
     vds = sub.add_parser("verdicts", help="each verdict's metrics, thresholds and failed checks")
     vds.add_argument("--state-root", help="default $FIRM_STATE_ROOT or ./state")
     vds.add_argument("--config", default="config", help="config root (the verifier thresholds)")

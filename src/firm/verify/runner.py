@@ -27,9 +27,10 @@ from firm.core.config import (
 from firm.core.domain import StrategyCandidate, StrategySpec, TrialRecord
 from firm.core.events import NULL_SINK, EventSink
 from firm.core.timeframes import periods_per_year
-from firm.data.dataset import open_dataset
+from firm.data.dataset import capture_methods, open_dataset
 from firm.data.quality import implausible_bars
 from firm.verify.backtest import metrics, run_backtest
+from firm.verify.boundary import boundary_keys
 from firm.verify.effective import ReturnSeries
 from firm.verify.state import OosVault, TrialRegistry, oos_scope
 from firm.verify.strategy import LoadedStrategy, load_strategy, private_root, sandbox_policy
@@ -40,7 +41,7 @@ from firm.verify.verifier import (
     candidate_key,
     cost_bps,
     legacy_candidate_key,
-    split_in_sample,
+    resolve_split,
     verify,
 )
 
@@ -185,7 +186,12 @@ def _verify_loaded(
         if (f.kind, f.venue, f.instrument, f.tf, f.derived_from)
         == ("bars", venue, instrument, tf, None)
     )
-    split = split_in_sample(bars, vcfg.oos.fraction)
+    # the same split verify() will use: asset boundaries applied (verify.boundary)
+    keys = boundary_keys([instrument], capture_methods(data_root, dataset_version))
+    scope = oos_scope(loaded.strategy.name, (instrument,), tf)
+    split = resolve_split(
+        bars, vcfg.oos.fraction, OosVault(state), loaded.strategy.name, scope, keys
+    ).index
     in_sample = bars.iloc[:split].reset_index(drop=True)
     ppy = periods_per_year(profile.calendar, tf)  # the trial's scale, for the trial-count check
     is_result = (
@@ -251,6 +257,7 @@ def _verify_loaded(
         quarantined=quarantined,
         equivalent_keys={k: eq.reason for k, eq in equivalents.items()},
         trial_periods=legacy_periods(data_root),
+        boundary_keys=keys,
     )
 
 

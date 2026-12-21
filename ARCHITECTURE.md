@@ -313,7 +313,23 @@ are int64 ns until the reader converts them; `as_of` must be timezone-aware.
   openings keyed by `oos_scope(strategy, instruments, tf)`, seals per
   `config_key`; `opening_trial_id()` for openings counted as trials),
   `STATE_SCHEMA_VERSION` (stamped in `STATE_VERSION` on first write; other
-  versions are refused), `state_summary()`.
+  versions are refused), `state_summary()`. New first openings record
+  `hidden_from` (their first hidden bar); `opening(strategy, scope)` returns it
+  (None for older openings, all fraction splits). Asset boundaries live in
+  their own log, `oos_boundaries.jsonl` (`record_boundary` only ever moves a
+  key earlier; `boundaries()` is the earliest per key; mirrored to the ledger
+  as OOS_VAULT events), so the openings log keeps exactly rule 4's events.
+- `boundary.py` (2026-12-21): the hidden-period boundary per asset.
+  `asset_of` (BTC-USD, BTC-USDT -> BTC; a share is itself), `boundary_keys`
+  (`synthetic:<asset>` only for an all-synthetic dataset; mixed or unknown
+  counts as real, which only hides more), `hidden_split` (an opened scope keeps
+  its split; else the fraction split moved earlier to the earliest boundary),
+  `seed_candidates` for `firm state seed-boundaries` (from reports whose hidden
+  period was opened and from openings that recorded `hidden_from`; a dataset no
+  longer in the store is listed, never guessed). Used by `verify()` (through
+  `resolve_split`), the runner (the trial's in-sample split must be the same)
+  and the research view. The report's `data.boundary` holds only what a replay
+  reproduces: the keys and whether the split moved.
 - `context.py`: `VerifyContext` (frozen inputs, cached in-sample backtests).
 - `checks/`: `lookahead`, `costs`, `sensitivity`, `trials`, `oos`; each
   exposes `NAME` and `run(ctx)`.

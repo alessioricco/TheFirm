@@ -39,11 +39,12 @@ from firm.core.config import (
 from firm.core.domain import TrialRecord
 from firm.core.events import NULL_SINK, EventSink
 from firm.core.timeframes import periods_per_year
-from firm.data.dataset import open_dataset
+from firm.data.dataset import capture_methods, open_dataset
 from firm.data.quality import implausible_bars
 from firm.verify.backtest import metrics, run_backtest
+from firm.verify.boundary import boundary_keys, hidden_split
 from firm.verify.effective import ReturnSeries
-from firm.verify.state import TrialRegistry
+from firm.verify.state import OosVault, TrialRegistry
 from firm.verify.strategy import LoadedStrategy, load_strategy, private_root, sandbox_policy
 from firm.verify.verifier import bars_fingerprint, cost_bps, split_in_sample
 
@@ -104,9 +105,17 @@ class ResearchBacktester:
             raise LookupError(f"no bars for {venue}:{instrument} {tf} in {dataset_version}")
         # The verifier hides the last fraction of the window it is given; with more
         # data later its hidden period starts later still, never earlier.
-        self.hidden_from: datetime = (
-            window["open_time"].iloc[split_in_sample(window, vcfg.oos.fraction)].to_pydatetime()
-        )
+        # A boundary already recorded for the asset (any venue, any strategy) moves
+        # it earlier: those bars were opened once and are seen (verify.boundary).
+        keys = boundary_keys([instrument], capture_methods(data_root, dataset_version))
+        split = hidden_split(
+            window,
+            split_in_sample(window, vcfg.oos.fraction),
+            keys=keys,
+            boundaries=OosVault(state).boundaries(),
+            opened=False,  # a researcher's strategy is never opened yet
+        ).index
+        self.hidden_from: datetime = window["open_time"].iloc[split].to_pydatetime()
         view = ds.capped(self.hidden_from)
         self._bars = view.bars(
             venue, instrument, tf, as_of=self.hidden_from - timedelta(microseconds=1)

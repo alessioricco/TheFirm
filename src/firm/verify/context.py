@@ -38,6 +38,8 @@ class VerifyContext:
     equivalent_keys: Mapping[str, str] = field(default_factory=dict)  # opened key -> why same
     # bars per year of an older trial that didn't record it (from its dataset); None: unknown
     trial_periods: Callable[[TrialRecord], float | None] = lambda _t: None
+    # asset keys whose hidden-period boundary a first opening records (verify.boundary)
+    boundary_keys: tuple[str, ...] = ()
     _cache: dict[str, object] = field(default_factory=dict, compare=False, repr=False)
 
     @property

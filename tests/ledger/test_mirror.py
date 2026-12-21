@@ -40,7 +40,7 @@ def test_a_verification_lands_in_the_ledger(dataset, tmp_path) -> None:
     r = _verify(dataset, tmp_path / "state", LedgerSink(ledger))
     kinds = Counter(e.event_type for e in ledger.read())
     assert kinds[T.TRIAL] == 2  # the in-sample run and the OOS opening
-    assert kinds[T.OOS_VAULT] == 2  # first_opening, sealed
+    assert kinds[T.OOS_VAULT] == 3  # first_opening, the asset's boundary, sealed
     assert kinds[T.VERDICT] == 1
     verdict = next(e for e in ledger.read() if e.event_type is T.VERDICT)
     assert verdict.payload["verdict_id"] == r.verdict.verdict_id
@@ -65,7 +65,7 @@ def test_import_state_is_idempotent_and_matches_live_mirroring(dataset, tmp_path
     assert main(["ledger", "import-state", "--state-root", str(state)]) == 0
     ledger = Ledger(ledger_path(state))
     kinds = Counter(e.event_type for e in ledger.read())
-    assert kinds[T.TRIAL] == 3 and kinds[T.OOS_VAULT] == 2
+    assert kinds[T.TRIAL] == 3 and kinds[T.OOS_VAULT] == 3  # + the asset's boundary
     n = ledger.count()
     assert main(["ledger", "import-state", "--state-root", str(state)]) == 0
     assert Ledger(ledger_path(state)).count() == n  # second import: nothing new

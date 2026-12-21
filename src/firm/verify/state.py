@@ -274,6 +274,9 @@ class Opening:
 class OosVault:
     def __init__(self, root: Path, *, sink: EventSink = NULL_SINK) -> None:
         self.path = root / "oos_openings.jsonl"
+        # boundaries per asset (verify.boundary): their own append-only log, so the
+        # openings log keeps exactly the events firm rule 4 is about
+        self.boundary_path = root / "oos_boundaries.jsonl"
         self.sink = sink
 
     def _log(self, record: dict[str, Any]) -> None:
@@ -295,6 +298,7 @@ class OosVault:
         config_key: str = "",
         legacy_keys: tuple[str, ...] = (),
         equivalent_keys: Mapping[str, str] | None = None,
+        hidden_from: datetime | None = None,
     ) -> Opening:
         """Log an opening attempt and say whether the OOS data may be used.
 
@@ -361,9 +365,68 @@ class OosVault:
                 "dataset_version": dataset_version,
                 "window": window,
                 "at": at.isoformat(),
+                # the first hidden bar, so the scope keeps this split (verify.boundary)
+                **({"hidden_from": hidden_from.isoformat()} if hidden_from else {}),
             },
         )
         return Opening(access, sealed)
+
+    def opening(self, strategy_id: str, scope: str) -> tuple[bool, datetime | None]:
+        """(opened, hidden_from) of this scope's first opening. `hidden_from` is
+        None for openings recorded before it was (all of them fraction splits).
+        A legacy opening without a scope covers the whole strategy, as in `request`."""
+        for e in self.events():
+            if (
+                e["event"] == "first_opening"
+                and e["strategy_id"] == strategy_id
+                and e.get("scope", scope) == scope
+            ):
+                h = e.get("hidden_from")
+                return True, datetime.fromisoformat(h) if h else None
+        return False, None
+
+    def boundary_events(self) -> list[dict[str, Any]]:
+        return _read(self.boundary_path)
+
+    def boundaries(self) -> dict[str, datetime]:
+        """The earliest hidden-period boundary per asset key (`firm.verify.boundary`)."""
+        out: dict[str, datetime] = {}
+        for e in self.boundary_events():
+            if e["event"] == "boundary":
+                at = datetime.fromisoformat(e["hidden_from"])
+                if e["key"] not in out or at < out[e["key"]]:
+                    out[e["key"]] = at
+        return out
+
+    def record_boundary(
+        self,
+        key: str,
+        hidden_from: datetime,
+        *,
+        strategy_id: str,
+        scope: str,
+        at: datetime,
+        source: str = "first_opening",
+    ) -> bool:
+        """Log a boundary for an asset key if it is earlier than the one known;
+        a boundary only ever moves earlier. True if it was recorded."""
+        if hidden_from.tzinfo is None:
+            raise ValueError("a boundary needs an aware time")
+        known = self.boundaries().get(key)
+        if known is not None and known <= hidden_from:
+            return False
+        record = {
+            "event": "boundary",
+            "key": key,
+            "hidden_from": hidden_from.isoformat(),
+            "strategy_id": strategy_id,
+            "scope": scope,
+            "source": source,
+            "at": at.isoformat(),
+        }
+        _append(self.boundary_path, record)
+        emit_vault_event(self.sink, record)
+        return True
 
     def seal(
         self,
@@ -418,6 +481,7 @@ def state_summary(root: Path) -> dict[str, Any]:
         "trials_by_experiment": by_experiment,
         "oos_vault": vault,
         "reports": reports,
+        "boundaries": {k: v.isoformat() for k, v in sorted(OosVault(root).boundaries().items())},
     }
 
 
