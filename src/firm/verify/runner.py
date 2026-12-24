@@ -22,6 +22,7 @@ from firm.core.config import (
     load_config,
     load_data_quality,
     load_fee_schedule,
+    load_knowledge,
     load_verifier_config,
 )
 from firm.core.domain import StrategyCandidate, StrategySpec, TrialRecord
@@ -40,6 +41,7 @@ from firm.verify.verifier import (
     bars_fingerprint,
     candidate_key,
     cost_bps,
+    fill_delay_for,
     legacy_candidate_key,
     resolve_split,
     verify,
@@ -134,6 +136,8 @@ def _verify_loaded(
     ).hexdigest()
 
     ds = open_dataset(data_root, dataset_version)
+    # one knowledge margin per dataset, or refused here, before any trial is counted
+    delay = fill_delay_for(ds.margin_seconds(), tf, load_knowledge(config_root))
     bars = ds.bars(venue, instrument, tf, as_of=as_of or FAR_FUTURE, start=start)
     if bars.empty:
         raise LookupError(f"no bars for {venue}:{instrument} {tf} in {dataset_version}")
@@ -200,6 +204,7 @@ def _verify_loaded(
             loaded.strategy.signals(in_sample.copy(), p),
             cost_bps=cost_bps(profile, fees),
             position=vcfg.sizing.position_pct / 100,
+            delay=delay,
         )
         if split > 1 and not issues
         else None
@@ -258,6 +263,7 @@ def _verify_loaded(
         equivalent_keys={k: eq.reason for k, eq in equivalents.items()},
         trial_periods=legacy_periods(data_root),
         boundary_keys=keys,
+        fill_delay=delay,
     )
 
 

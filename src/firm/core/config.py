@@ -328,6 +328,31 @@ class DataQualityConfig(FirmModel):
         return f"{self.quality}-v{self.rule_version}-ratio{self.max_price_ratio:g}"
 
 
+class KnowledgeFills(FirmModel):
+    vol_lookback_bars: int = Field(ge=2)
+
+
+class KnowledgeConfig(FirmModel):
+    """When a bar is known after its close, and what a fill pays for the wait
+    (`config/data/knowledge.yaml`)."""
+
+    knowledge: Id
+    rule_version: int = Field(ge=1)
+    default_margin_seconds: int = Field(ge=0)
+    margins: dict[Id, dict[Literal["crypto", "equity"], Annotated[int, Field(ge=0)]]] = Field(
+        default_factory=dict
+    )
+    fills: KnowledgeFills
+
+    @property
+    def rule_id(self) -> str:
+        return f"{self.knowledge}-v{self.rule_version}"
+
+    def margin_seconds(self, provider: str, asset_class: str) -> int:
+        by_class = self.margins.get(provider, {})
+        return by_class.get(asset_class, self.default_margin_seconds)  # type: ignore[call-overload,no-any-return]
+
+
 class RetentionConfig(FirmModel):
     """How long raw live trade captures are kept (`config/data/retention.yaml`)."""
 
@@ -582,6 +607,14 @@ def load_data_quality(root: Path, name: str = "default") -> DataQualityConfig:
     cfg = _validate(DataQualityConfig, path)
     if cfg.quality != name:
         raise ConfigError(f"{path}: quality {cfg.quality!r} must be {name!r}")
+    return cfg
+
+
+def load_knowledge(root: Path) -> KnowledgeConfig:
+    path = root / "data" / "knowledge.yaml"
+    cfg = _validate(KnowledgeConfig, path)
+    if cfg.knowledge != "default":
+        raise ConfigError(f"{path}: knowledge {cfg.knowledge!r} must be 'default'")
     return cfg
 
 

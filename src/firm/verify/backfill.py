@@ -36,7 +36,12 @@ from typing import Any, Literal
 
 import pandas as pd
 
-from firm.core.config import load_config, load_fee_schedule, load_verifier_config
+from firm.core.config import (
+    load_config,
+    load_fee_schedule,
+    load_knowledge,
+    load_verifier_config,
+)
 from firm.core.domain import TrialRecord
 from firm.core.timeframes import periods_per_year
 from firm.data.dataset import open_dataset
@@ -44,7 +49,7 @@ from firm.verify.backtest import metrics, run_backtest
 from firm.verify.effective import ReturnSeries
 from firm.verify.state import TrialRegistry
 from firm.verify.strategy import LoadedStrategy, load_strategy, private_root, sandbox_policy
-from firm.verify.verifier import bars_fingerprint, cost_bps, split_in_sample
+from firm.verify.verifier import bars_fingerprint, cost_bps, fill_delay_for, split_in_sample
 
 FAR_FUTURE = datetime(2262, 1, 1, tzinfo=UTC)  # the runner's default --as-of
 SHARPE_TOLERANCE = 1e-10  # float noise across library versions, nothing more
@@ -75,6 +80,7 @@ class _Window:
     tf: str
     bars: pd.DataFrame  # the bars the trial ID covers
     split: int  # the backtest runs on bars[:split]
+    margin_s: int = 0  # the dataset's knowledge margin: fills pay for it
 
 
 def _report_ends(state: Path, strategy_id: str, dataset_version: str) -> list[datetime]:
@@ -96,6 +102,7 @@ def _windows(
     trial: TrialRecord, data_root: Path, oos_fraction: float, report_ends: Iterable[datetime]
 ) -> Iterable[_Window]:
     ds = open_dataset(data_root, trial.dataset_version)
+    margin = ds.margin_seconds()
     series = sorted(
         {
             (f.venue, f.instrument, f.tf)
@@ -115,13 +122,19 @@ def _windows(
                 as_of=hidden_from.to_pydatetime() - timedelta(microseconds=1),
             )
             if not view.empty:
-                yield _Window("research", venue, instrument, tf, view, len(view))
+                yield _Window("research", venue, instrument, tf, view, len(view), margin)
         # manual: the whole window as of a time, in-sample backtest
         for as_of in (FAR_FUTURE, trial.recorded_at, *report_ends):
             bars = ds.bars(venue, instrument, tf, as_of=as_of)
             if not bars.empty:
                 yield _Window(
-                    "manual", venue, instrument, tf, bars, split_in_sample(bars, oos_fraction)
+                    "manual",
+                    venue,
+                    instrument,
+                    tf,
+                    bars,
+                    split_in_sample(bars, oos_fraction),
+                    margin,
                 )
 
 
@@ -218,6 +231,7 @@ def _backfill(
             loaded.strategy.signals(bars.copy(), p),
             cost_bps=cost_bps(profile, fees),
             position=vcfg.sizing.position_pct / 100,
+            delay=fill_delay_for(found.margin_s, found.tf, load_knowledge(config_root)),
         )
         sharpe = metrics(result, 0, len(bars), ppy)["sharpe_per_bar"]
         where = f"{found.kind} window, {found.venue}:{found.instrument} {found.tf}"

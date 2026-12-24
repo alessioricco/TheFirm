@@ -28,7 +28,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
-from firm.core.config import DataQualityConfig
+from firm.core.config import DataQualityConfig, KnowledgeConfig
 from firm.core.timeframes import tf_seconds
 from firm.data import providers
 from firm.data.dataset import DatasetManifest, build_dataset
@@ -208,11 +208,19 @@ def update_series(fetcher: Fetcher, series: Series, now: datetime) -> UpdatePlan
 
 
 def build_series(
-    root: Path, series: Series, quality: DataQualityConfig | None
+    root: Path,
+    series: Series,
+    quality: DataQualityConfig | None,
+    knowledge: KnowledgeConfig | None = None,
 ) -> tuple[DatasetManifest, list[NormalizedFile]]:
     """Normalise one series and freeze a dataset version of it."""
     files = normalize_bars(
-        root, provider=series.provider, provider_symbol=series.symbol, tf=series.tf, quality=quality
+        root,
+        provider=series.provider,
+        provider_symbol=series.symbol,
+        tf=series.tf,
+        quality=quality,
+        knowledge=knowledge,
     )
     return build_dataset(root, files), files
 
@@ -251,10 +259,17 @@ def age(last_close: datetime | None, now: datetime) -> str:
     return f"{s // 86400}d"
 
 
-def build_summary(root: Path, series: Series, quality: DataQualityConfig | None) -> str:
+def build_summary(
+    root: Path,
+    series: Series,
+    quality: DataQualityConfig | None,
+    knowledge: KnowledgeConfig | None = None,
+) -> str:
     """Normalise one series into a new dataset version; one summary line."""
-    manifest, files = build_series(root, series, quality)
+    manifest, files = build_series(root, series, quality, knowledge)
     extra = []
+    if margin := max((f.margin_s for f in files), default=0):
+        extra.append(f"margin={margin}s")
     if (g := gaps(root, files)) is not None:
         extra.append(f"gaps={g}")
     if rev := sum(f.revisions for f in files):
@@ -294,6 +309,7 @@ def run_update(
     now: datetime,
     quality: DataQualityConfig | None,
     *,
+    knowledge: KnowledgeConfig | None = None,
     build: bool = True,
     out: Callable[[str], None] = print,
     err: Callable[[str], None] = print,
@@ -313,7 +329,7 @@ def run_update(
             continue
         try:
             (fresh,) = stored_series(root, provider=s.provider, symbol=s.symbol, tf=s.tf)
-            built = build_summary(root, fresh, quality)
+            built = build_summary(root, fresh, quality, knowledge)
             last = fresh.last_close.strftime("%Y-%m-%d %H:%M") if fresh.last_close else "-"
             out(f"{'':<28} last close {last}; dataset {built}")
         except (OSError, ValueError) as exc:

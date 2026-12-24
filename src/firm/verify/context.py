@@ -10,7 +10,7 @@ import pandas as pd
 
 from firm.core.config import VerifierConfig
 from firm.core.domain import TrialRecord
-from firm.verify.backtest import BacktestResult, run_backtest
+from firm.verify.backtest import BacktestResult, FillDelay, run_backtest
 from firm.verify.state import OosVault, TrialRegistry
 from firm.verify.strategy import ParamValue, Strategy
 
@@ -40,6 +40,8 @@ class VerifyContext:
     trial_periods: Callable[[TrialRecord], float | None] = lambda _t: None
     # asset keys whose hidden-period boundary a first opening records (verify.boundary)
     boundary_keys: tuple[str, ...] = ()
+    # data known after its close: fills pay for the wait (verify.backtest); None: margin 0
+    fill_delay: FillDelay | None = None
     _cache: dict[str, object] = field(default_factory=dict, compare=False, repr=False)
 
     @property
@@ -63,5 +65,6 @@ class VerifyContext:
                 self.signals(self.in_sample, params),
                 cost_bps=self.cost_bps * cost_multiplier,
                 position=self.position,
+                delay=self.fill_delay.scaled(cost_multiplier) if self.fill_delay else None,
             )
         return self._cache[key]  # type: ignore[return-value]

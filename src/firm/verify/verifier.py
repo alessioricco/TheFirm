@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 from firm import __version__
-from firm.core.config import FeeSchedule, MarketProfile, VerifierConfig
+from firm.core.config import FeeSchedule, KnowledgeConfig, MarketProfile, VerifierConfig
 from firm.core.domain import (
     CheckResult,
     CheckStatus,
@@ -37,9 +37,9 @@ from firm.core.domain import (
     VerdictOutcome,
 )
 from firm.core.events import NULL_SINK, EventSink
-from firm.core.timeframes import periods_per_year
+from firm.core.timeframes import periods_per_year, tf_seconds
 from firm.sandbox.client import SandboxError
-from firm.verify.backtest import metrics
+from firm.verify.backtest import FillDelay, metrics
 from firm.verify.boundary import Split, hidden_split
 from firm.verify.checks import benchmark, costs, lookahead, oos, sensitivity, trials
 from firm.verify.context import VerifyContext
@@ -58,6 +58,20 @@ def in_sample_checks(config: VerifierConfig) -> tuple[Any, ...]:
 def cost_bps(market: MarketProfile, fees: FeeSchedule) -> float:
     """Cost per unit of exposure traded: taker fee + half the spread + slippage."""
     return fees.taker_bps + market.costs.spread_bps / 2 + market.costs.slippage_bps
+
+
+def _delay_key(delay: FillDelay | None) -> str:
+    """The fill model in the OOS config key: margin-0 keys stay what they were."""
+    return "" if delay is None else f"|margin{delay.margin_s}|lookback{delay.lookback}"
+
+
+def fill_delay_for(margin_s: int, tf: str, knowledge: KnowledgeConfig) -> FillDelay | None:
+    """The fill delay of a dataset with this margin (None for margin 0)."""
+    if margin_s == 0:
+        return None
+    return FillDelay(
+        margin_s=margin_s, bar_s=tf_seconds(tf), lookback=knowledge.fills.vol_lookback_bars
+    )
 
 
 def split_in_sample(bars: pd.DataFrame, fraction: float) -> int:
@@ -163,10 +177,14 @@ def verify(
     equivalent_keys: Mapping[str, str] | None = None,
     trial_periods: Callable[[TrialRecord], float | None] | None = None,
     boundary_keys: Sequence[str] = (),
+    fill_delay: FillDelay | None = None,
 ) -> VerificationResult:
     """`bars` are the whole evaluation window from the dataset (as_of applied).
     `boundary_keys` are the assets the bars follow (`firm.verify.boundary`): the
-    hidden period starts no later than their earliest boundary."""
+    hidden period starts no later than their earliest boundary. `fill_delay`:
+    the dataset's knowledge margin, which every fill pays for (None: margin 0)."""
+    if fill_delay is not None and fill_delay.margin_s == 0:
+        fill_delay = None  # margin 0: the report and every number as before
     params: Mapping[str, Any] = candidate.spec.parameters
     scope = oos_scope(candidate.strategy_id, candidate.spec.instruments, candidate.spec.timeframe)
     hidden = resolve_split(
@@ -183,7 +201,7 @@ def verify(
         legacy_keys=(legacy_candidate_key(candidate.code_sha256, params, dataset_version, window),),
         scope=scope,
         config_key=hashlib.sha256(
-            f"{cost_bps(market, fees)!r}|{config_sha256}".encode()
+            f"{cost_bps(market, fees)!r}|{config_sha256}{_delay_key(fill_delay)}".encode()
         ).hexdigest()[:16],
         trial_ids=candidate.trial_ids,
         dataset_version=dataset_version,
@@ -199,6 +217,7 @@ def verify(
         equivalent_keys=dict(equivalent_keys or {}),
         trial_periods=trial_periods or (lambda _t: None),
         boundary_keys=tuple(boundary_keys),
+        fill_delay=fill_delay,
     )
 
     quality = CheckResult(
@@ -277,6 +296,7 @@ def verify(
             "quality_rule": quality_rule,
             "quarantined": quarantined,
             **({"boundary": hidden.report(boundary_keys)} if boundary_keys else {}),
+            **({"knowledge_margin_s": fill_delay.margin_s} if fill_delay else {}),
         },
         "costs": _round(
             {
@@ -285,6 +305,17 @@ def verify(
                 "fee_source": fees.source,
                 "fee_as_of": fees.as_of.isoformat(),
                 "cost_bps_per_unit_traded": ctx.cost_bps,
+                **(
+                    {
+                        "margin_cost": {
+                            "method": "expected_abs_move",
+                            "margin_s": fill_delay.margin_s,
+                            "vol_lookback_bars": fill_delay.lookback,
+                        }
+                    }
+                    if fill_delay
+                    else {}
+                ),
             }
         ),
         "sizing": {"position_pct": config.sizing.position_pct},

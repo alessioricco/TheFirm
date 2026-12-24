@@ -19,7 +19,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 
 from firm.core.base import FirmModel, Id, Sha256
-from firm.core.config import DataQualityConfig
+from firm.core.config import DataQualityConfig, KnowledgeConfig
 from firm.core.timeframes import is_aligned
 from firm.data import providers
 from firm.data.providers import BarRow, TradeRow
@@ -27,7 +27,9 @@ from firm.data.quality import Implausible, implausible_bars
 from firm.data.reference import latest_instruments, resolve
 from firm.data.store import Capture, StoreError, iter_captures, partition, sha256_bytes, write_once
 
-NORMALIZER_VERSION = "3"  # 2: bar alignment, derived series; 3: implausible bars quarantined
+NORMALIZER_VERSION = "4"
+# 2: bar alignment, derived series; 3: implausible bars quarantined;
+# 4: known_at_ns (close + the knowledge margin, config/data/knowledge.yaml)
 
 BAR_SCHEMA = pa.schema(
     [
@@ -39,6 +41,7 @@ BAR_SCHEMA = pa.schema(
         ("close", pa.float64()),
         ("volume", pa.float64()),
         ("capture_sha8", pa.string()),
+        ("known_at_ns", pa.int64()),  # close + margin: what `as_of` filters on
     ]
 )
 TRADE_SCHEMA = pa.schema(
@@ -67,6 +70,8 @@ class NormalizedFile(FirmModel):
     derived_from: Id | None = None  # bars built by firm.data.resample from this tf
     quality_rule: Id | None = None  # bars: the data-quality rule applied (None: none was)
     quarantined: tuple[dict[str, str], ...] = ()  # bars left out: {open_time, reason}
+    knowledge_rule: Id | None = None  # bars: the knowledge rule applied (None: before v4)
+    margin_s: int = 0  # bars: known this many seconds after the close
 
 
 def _parquet_bytes(table: pa.Table) -> bytes:
@@ -94,6 +99,8 @@ def _write_partitions(
     derived_from: str | None = None,
     quality_rule: str | None = None,
     quarantined: Sequence[Implausible] = (),
+    knowledge_rule: str | None = None,
+    margin_s: int = 0,
 ) -> list[NormalizedFile]:
     by_year: dict[int, list[dict[str, object]]] = {}
     left_out: dict[int, list[dict[str, str]]] = {}
@@ -134,6 +141,8 @@ def _write_partitions(
                 derived_from=derived_from,
                 quality_rule=quality_rule,
                 quarantined=tuple(left_out.get(year, ())),
+                knowledge_rule=knowledge_rule,
+                margin_s=margin_s,
             )
         )
     return out
@@ -174,11 +183,14 @@ def normalize_bars(
     provider_symbol: str,
     tf: str,
     quality: DataQualityConfig | None = None,
+    knowledge: KnowledgeConfig | None = None,
 ) -> list[NormalizedFile]:
     """All bar captures for one provider symbol and timeframe -> Parquet by year.
 
     With `quality`, implausible bars (firm.data.quality) are left out as gaps
-    and listed in each file's `quarantined`; the raw captures are untouched."""
+    and listed in each file's `quarantined`; the raw captures are untouched.
+    With `knowledge`, each bar is known at close + the margin for this provider
+    and asset class; without it, at its close (margin 0, no rule recorded)."""
     caps = list(
         iter_captures(root, provider=provider, kind="bars", provider_symbol=provider_symbol, tf=tf)
     )
@@ -196,6 +208,9 @@ def normalize_bars(
                 f"{provider}:{provider_symbol} {tf} bar at {when} breaks the declared "
                 f"alignment {alignment!r}; fix the provider's declaration, don't mix grids"
             )
+    margin_s = knowledge.margin_seconds(provider, rec.asset_class) if knowledge else 0
+    for r in rows:
+        r["known_at_ns"] = int(r["close_time_ns"]) + margin_s * 1_000_000_000  # type: ignore[call-overload]
     left_out = implausible_bars(rows, quality) if quality is not None else []
     if left_out:
         bad = {q.open_time_ns for q in left_out}
@@ -213,6 +228,8 @@ def normalize_bars(
         alignment=alignment,
         quality_rule=quality.rule_id if quality is not None else None,
         quarantined=left_out,
+        knowledge_rule=knowledge.rule_id if knowledge is not None else None,
+        margin_s=margin_s,
     )
 
 

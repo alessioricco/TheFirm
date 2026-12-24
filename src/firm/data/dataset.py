@@ -6,7 +6,9 @@ Its ID is the hash of its content, so the same inputs always give the same
 version, and any backtest that cites it can be reproduced byte for byte.
 
 Every read takes `as_of` and returns only what was known then: a bar is
-known at its close, a trade at its time (golden rule 3).
+known at its close plus the dataset's knowledge margin (`known_at_ns`,
+normaliser 4; older files have no column and mean margin 0), a trade at its
+time (golden rule 3).
 """
 
 from __future__ import annotations
@@ -18,6 +20,7 @@ from pathlib import Path
 
 import duckdb
 import pandas as pd
+import pyarrow.parquet as pq
 
 from firm.core.base import FirmModel, Id, Sha256
 from firm.data.normalize import NORMALIZER_VERSION, NormalizedFile
@@ -133,6 +136,20 @@ class Dataset:
             raise LookupError(f"{self.version}: no {kind} for {venue}:{instrument} {tf or ''}{src}")
         return paths
 
+    def margin_seconds(self) -> int:
+        """How long after its close every bar of this dataset is known.
+
+        One number for the whole dataset: a dataset whose bar files disagree
+        (say a margin-0 download next to a 1-minute import) is refused, since a
+        verdict could otherwise mix two meanings of "known at"."""
+        found = {f.margin_s for f in self.manifest.files if f.kind == "bars"}
+        if len(found) > 1:
+            raise StoreError(
+                f"{self.version} mixes knowledge margins {sorted(found)} s across its bar "
+                "files; build one dataset per margin"
+            )
+        return found.pop() if found else 0
+
     def alignment(
         self, venue: str, instrument: str, tf: str, derived_from: str | None = None
     ) -> str | None:
@@ -155,14 +172,21 @@ class Dataset:
         start: datetime | None = None,
         derived_from: str | None = None,
     ) -> pd.DataFrame:
-        """Closed bars with `close_time <= as_of` (and `open_time >= start`), oldest first.
+        """Bars known at `as_of` (close + margin <= as_of; `open_time >= start`), oldest first.
 
         Native bars by default; `derived_from="1m"` reads bars derived from 1m."""
         files = self._files("bars", venue, instrument, tf, derived_from)
         lo = _ns(start) if start is not None else -(2**63)
+        # files from before normaliser 4 have no known_at_ns: known at their close
+        known = (
+            "coalesce(known_at_ns, close_time_ns)"
+            if any("known_at_ns" in pq.read_schema(f).names for f in files)
+            else "close_time_ns"
+        )
         df = _query(
             "SELECT open_time_ns, close_time_ns, open, high, low, close, volume "
-            "FROM read_parquet($files) WHERE close_time_ns <= $as_of AND open_time_ns >= $lo "
+            "FROM read_parquet($files, union_by_name = true) "
+            f"WHERE {known} <= $as_of AND open_time_ns >= $lo "
             "ORDER BY open_time_ns",
             files=files,
             as_of=_ns(as_of),

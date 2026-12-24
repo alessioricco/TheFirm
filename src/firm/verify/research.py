@@ -34,6 +34,7 @@ from firm.core.config import (
     load_config,
     load_data_quality,
     load_fee_schedule,
+    load_knowledge,
     load_verifier_config,
 )
 from firm.core.domain import TrialRecord
@@ -46,7 +47,7 @@ from firm.verify.boundary import boundary_keys, hidden_split
 from firm.verify.effective import ReturnSeries
 from firm.verify.state import OosVault, TrialRegistry
 from firm.verify.strategy import LoadedStrategy, load_strategy, private_root, sandbox_policy
-from firm.verify.verifier import bars_fingerprint, cost_bps, split_in_sample
+from firm.verify.verifier import bars_fingerprint, cost_bps, fill_delay_for, split_in_sample
 
 
 @dataclass(frozen=True)
@@ -100,6 +101,8 @@ class ResearchBacktester:
         self.registry = TrialRegistry(state, sink=sink)
 
         ds = open_dataset(data_root, dataset_version)
+        # one knowledge margin per dataset, or refused before any trial is counted
+        self._delay = fill_delay_for(ds.margin_seconds(), tf, load_knowledge(config_root))
         window = ds.bars(venue, instrument, tf, as_of=now)
         if window.empty:
             raise LookupError(f"no bars for {venue}:{instrument} {tf} in {dataset_version}")
@@ -155,7 +158,9 @@ class ResearchBacktester:
             )
         p = dict(loaded.strategy.default_params) | dict(params)
         signals = loaded.strategy.signals(bars.copy(), p)
-        result = run_backtest(bars, signals, cost_bps=self._cost, position=self._position)
+        result = run_backtest(
+            bars, signals, cost_bps=self._cost, position=self._position, delay=self._delay
+        )
         m = metrics(result, 0, len(bars), self._ppy)
         per_bar = m["sharpe_per_bar"]  # the scale the trial-count check expects
         name = loaded.strategy.name

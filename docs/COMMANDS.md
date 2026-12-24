@@ -268,13 +268,17 @@ uv run firm data synthetic
 ### firm data build-dataset
 
 Normalises captures into the firm's schema, leaves implausible bars out
-under the data-quality rule (listed in the manifest), and freezes a
-content-addressed **dataset version** that verdicts cite.
+under the data-quality rule (listed in the manifest), stamps each bar with
+the time it became known (close + the knowledge margin in
+`config/data/knowledge.yaml`; 0 for the firm's own downloads), and freezes a
+content-addressed **dataset version** that verdicts cite. `firm data fetch`
+and `update` apply the same rules, and their summary shows `margin=60s` when a
+series has one.
 
 | Option | Meaning |
 | --- | --- |
 | `--root` | data store |
-| `--config` | config root (the data-quality rule) |
+| `--config` | config root (the data-quality and knowledge rules) |
 | `--bars PROVIDER:SYMBOL:TF` | a bar series to include; repeat for several |
 | `--trades PROVIDER:SYMBOL` | a trade series to include; repeat |
 | `--derive FROM:TO` | also derive TO bars from every FROM series (e.g. `1m:1h`, `1d:1w`; days 00:00 UTC, weeks Monday) |
