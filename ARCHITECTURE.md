@@ -188,16 +188,28 @@ Gotchas:
   delisted, `status(as_of)`), versioned files, `resolve(provider, symbol)`.
 - `normalize.py`: captures → Parquet (`BAR_SCHEMA`, `TRADE_SCHEMA`), merge
   overlapping captures, count revisions. `NORMALIZER_VERSION` is part of
-  every dataset version: bump it when output bytes change.
+  every dataset version: bump it when output bytes change. Version 4
+  (2026-12-22): every bar carries `known_at_ns` = close + the knowledge margin
+  of `config/data/knowledge.yaml` for its provider and asset class
+  (`normalize_bars(..., knowledge=)`); each file records `knowledge_rule` and
+  `margin_s`. Without `knowledge` the margin is 0 and no rule is recorded.
+  `firm data build-dataset | fetch | update` pass the repo's rule, under which
+  the firm's own downloads stay at 0.
 - `resample.py`: `derive_bars(root, files, to_tf)` builds coarser bars on the
   canonical grid (complete buckets only, `derived_from` set, UTC-aligned
-  sources only); `aggregate()` is the pure core.
+  sources only); `aggregate()` is the pure core. A derived bar is known when
+  its last source bar is (same margin, same rule).
 - `dataset.py`: `build_dataset` → `ds-<sha12>.json`; `open_dataset` (verifies
   checksums) → `Dataset.bars/trades/universe` with `as_of` (`bars(...,
   derived_from=None)` reads native bars; name the source tf for derived
   ones); `Dataset.alignment(venue, instrument, tf)`;
   `Dataset.capped(hidden_from)` → `CappedDataset` raising
-  `HiddenPeriodError` (the research view).
+  `HiddenPeriodError` (the research view). `as_of` filters bars on
+  `known_at_ns` (files from before normaliser 4 have no column and read as
+  known at their close). `Dataset.margin_seconds()`: the one margin of all its
+  bar files, or `StoreError` when they disagree; the verifier, the research
+  view and backfill call it before counting anything, so a mixed dataset is
+  refused, never half-charged.
 - `streams/` (milestone 2): live data. `base.StreamProvider` (URL, subscribe
   messages, `parse(message)` → `(symbol, TradeRow)` with the TAKER's side,
   `parse_capture` for stored captures; no I/O) and a registry. Built in:
@@ -265,7 +277,16 @@ are int64 ns until the reader converts them; `as_of` must be timezone-aware.
   `config/verify/*.yaml` `sizing.position_pct` (20, the risk profile's
   per-instrument cap; a test keeps them equal) and records it in the report
   as `sizing`. Sharpe-based checks are unchanged by the size; returns,
-  drawdowns and exposure are not.
+  drawdowns and exposure are not. `delay=FillDelay(margin_s, bar_s,
+  lookback)` (data with a knowledge margin): each unit traded also pays
+  `delay_costs`, sqrt(2/pi) x sigma x sqrt(margin / bar length), sigma the
+  std of the last `fills.vol_lookback_bars` close-to-close returns known at
+  the decision; scaled by the cost check's multiplier (0 for gross). The
+  verifier builds it with `verifier.fill_delay_for` (None for margin 0, so
+  margin-0 reports keep their bytes); a margin enters the OOS config key and
+  the report (`data.knowledge_margin_s`, `costs.margin_cost`). `firm paper
+  replay` refuses margin datasets for now (the simulator fills at the open
+  with no margin cost, so the two sides would differ by design).
 - `stats.py`: `deflated_sharpe`, `expected_max_sharpe`, `probabilistic_sharpe`,
   `rescale_sharpe(sr, from_periods, to_periods)` (per-bar Sharpe on another
   bar frequency: x sqrt(from / to)).

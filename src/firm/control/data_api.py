@@ -72,7 +72,7 @@ def add_data_routes(
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> DataJobs:
     """`record(command, payload)` logs the owner's command in the ledger."""
-    from firm.core.config import load_data_quality
+    from firm.core.config import load_data_quality, load_knowledge
     from firm.data import providers
     from firm.data.fetch import Fetcher
 
@@ -81,6 +81,9 @@ def add_data_routes(
 
     def quality():  # type: ignore[no-untyped-def]
         return load_data_quality(config_root)
+
+    def knowledge():  # type: ignore[no-untyped-def]
+        return load_knowledge(config_root)
 
     def provider_info() -> list[dict[str, Any]]:
         out = []
@@ -135,6 +138,7 @@ def add_data_routes(
                 todo,
                 t,
                 quality(),
+                knowledge=knowledge(),
                 out=job.log,
                 err=lambda m: job.log(m, "error"),
             )
@@ -180,7 +184,7 @@ def add_data_routes(
             (series,) = stored_series(
                 data_root, provider=body.provider, symbol=body.symbol, tf=body.tf
             )
-            built = build_summary(data_root, series, quality())
+            built = build_summary(data_root, series, quality(), knowledge())
             job.log(f"dataset {built}")
             return f"{key}: dataset {built.split()[0]}"
 

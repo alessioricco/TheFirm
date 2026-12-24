@@ -122,13 +122,19 @@ def _cmd_build_dataset(args: argparse.Namespace) -> int:
     bars, trades = _series(args)
     from pathlib import Path
 
-    from firm.core.config import load_data_quality
+    from firm.core.config import load_data_quality, load_knowledge
 
     quality = load_data_quality(Path(args.config))
+    knowledge = load_knowledge(Path(args.config))
     files = []
     for provider, symbol, tf in bars:
         files += normalize_bars(
-            root, provider=provider, provider_symbol=symbol, tf=tf, quality=quality
+            root,
+            provider=provider,
+            provider_symbol=symbol,
+            tf=tf,
+            quality=quality,
+            knowledge=knowledge,
         )
     for provider, symbol in trades:
         files += normalize_trades(root, provider=provider, provider_symbol=symbol)
@@ -1084,7 +1090,9 @@ def build_parser() -> argparse.ArgumentParser:
     syn.set_defaults(func=_cmd_synthetic)
     bld = data.add_parser("build-dataset", help="normalize captures and freeze a dataset version")
     bld.add_argument("--root")
-    bld.add_argument("--config", default="config", help="config root (data quality rule)")
+    bld.add_argument(
+        "--config", default="config", help="config root (data quality and knowledge rules)"
+    )
     bld.add_argument(
         "--bars",
         action="append",

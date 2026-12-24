@@ -2051,3 +2051,33 @@ bars). Writing them into the openings log (it is firm rule 4's record, and its
 exact events are tested). Re-splitting opened scopes (breaks sealed replays).
 Guessing real or synthetic for a report whose dataset is gone (it is listed).
 The full cross-venue rule (other correlated assets) is a separate plan.
+
+## 2026-12-22 — The knowledge margin and fills on margin data
+
+**Context.** Bars from the owner's FinancialData warehouse follow quantlab's
+convention: a bar is known some time after its close (1 minute for crypto,
+15 minutes for Yahoo shares), not at the close as the firm assumed. Reading
+them as known at the close would let a backtest act on data it couldn't have
+had, and fill at a price from before the data arrived.
+
+**Decision (owner, 2026-12-21: margins, mixed rules refused, fill option b).**
+Normaliser 4 stores `known_at_ns` = close + margin on every bar, the margin
+from `config/data/knowledge.yaml` per provider and asset class, and every
+`as_of` read filters on it. The firm's own downloads keep margin 0, so their
+datasets mean what they meant; files from before the column read as margin 0.
+A dataset whose bar files disagree on the margin is refused before any trial
+is counted. On margin data the backtest still fills at the next open and
+charges each unit traded the expected absolute move over the margin,
+sqrt(2/pi) x sigma x sqrt(margin / bar length), with sigma from the last 20
+close-to-close returns known at the decision: always against the trade, so it
+can only lower a result. The charge doubles with the cost check's stress and
+is part of the OOS config key. The report names the margin and the method;
+margin-0 reports keep their bytes. Measured in the tests: on daily bars with
+a 1-minute margin the charge is a few basis points a trade.
+
+**Rejected.** (a) Fill at the next open with no charge: optimistic by the
+margin. (c) Fill at the next bar's close: a whole bar late, far more than the
+margin. Mixing margins in one dataset with a per-file rule: one verdict would
+hold two meanings of "known". Applying a margin to the firm's own downloads
+now: it would change the meaning of every existing dataset, and those
+downloads stop after the switch to the warehouse anyway.

@@ -125,7 +125,7 @@ Every source sits behind one provider interface (`firm.data.providers`: declared
 
 **Rules for the data plane**
 
-- Every query takes an `as_of` timestamp and returns only what was known then. A bar is known at its close; a still-forming bar never enters the store.
+- Every query takes an `as_of` timestamp and returns only what was known then. A bar is known at its close plus its source's knowledge margin (`config/data/knowledge.yaml`: 0 for the firm's own downloads, 1 minute for crypto and 15 minutes for shares from the owner's warehouse; owner, Dec 21, 2026); a still-forming bar never enters the store. A dataset has one margin for all its bars, or the verifier refuses it.
 - Raw data is stored as received (losslessly compressed where it is large), with a dataset version and checksum, so any backtest can be reproduced. The one exception: raw live trade captures are deleted after a configured number of days unless a dataset version cites them, and every deletion is logged (owner, Dec 21, 2026).
 - Delisted instruments stay in the universe forever; an instrument's status is evaluated as of the query, so a later delisting never leaks backwards.
 - Every series is keyed by timeframe (1m to 1w) and records how its bars are aligned. Sources differ (Kraken's weeks start Thursday, Binance's Monday, share data follows exchange sessions), so the store refuses bars off their source's declared grid, and coarser timeframes can be derived on one canonical grid (days 00:00 UTC, weeks Monday) from complete sets of finer bars, stored apart from native series.
@@ -378,7 +378,7 @@ The verifier runs a strategy against an exact dataset version and returns **pass
 4. **Trial count:** the Sharpe ratio is deflated for the global number of trials (Bailey and López de Prado, 2014). Every trial is counted; near-identical trials (returns correlated above a configured threshold) are deflated as one cluster, plus a charge for the search inside the largest cluster (López de Prado, 2019).
 5. **Hidden out-of-sample:** the last part of the window, opened only if checks 1–4 pass, once per strategy, instrument and timeframe. Each first opening counts as a trial, so trying a strategy on many instruments raises the bar. An opened hidden period stays hidden for its asset (owner, Dec 21, 2026): every first opening records a boundary for the asset across venues and quote currencies (synthetic data apart), and a new verification or research view hides from whichever comes first, its own split or the asset's earliest boundary. A scope already opened keeps its split.
 
-The backtest decides at a bar's close and fills at the next bar's open. The report is deterministic and its hash is the verdict ID: the same dataset version, candidate and global trial count give the same bytes. All thresholds live in `config/verify/` and are placeholders.
+The backtest decides at a bar's close and fills at the next bar's open. On data with a knowledge margin it still fills at the next open, and each trade also pays the expected size of the price move over the margin, estimated only from past returns (owner, Dec 21, 2026). The report is deterministic and its hash is the verdict ID: the same dataset version, candidate and global trial count give the same bytes. All thresholds live in `config/verify/` and are placeholders.
 
 ## Firm rules (safety invariants)
 

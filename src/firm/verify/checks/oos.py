@@ -63,7 +63,11 @@ def run(ctx: VerifyContext, in_sample_sharpe: float) -> CheckResult:
             )
         )
     result = run_backtest(
-        ctx.full, ctx.signals(ctx.full), cost_bps=ctx.cost_bps, position=ctx.position
+        ctx.full,
+        ctx.signals(ctx.full),
+        cost_bps=ctx.cost_bps,
+        position=ctx.position,
+        delay=ctx.fill_delay,
     )
     m = metrics(result, ctx.oos_start, len(ctx.full), ctx.periods_per_year)
     digest = hashlib.sha256(json.dumps(m, sort_keys=True).encode()).hexdigest()

@@ -31,6 +31,7 @@ def run(ctx: VerifyContext) -> CheckResult:
         pd.Series(1.0, index=ctx.in_sample.index),
         cost_bps=ctx.cost_bps,
         position=ctx.position,
+        delay=ctx.fill_delay,
     )
     held = metrics(hold, 0, n, ppy)
     excess = net["sharpe"] - held["sharpe"]

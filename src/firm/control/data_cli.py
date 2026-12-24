@@ -46,10 +46,16 @@ def _quality(config: str):  # type: ignore[no-untyped-def]
     return load_data_quality(Path(config))
 
 
+def _knowledge(config: str):  # type: ignore[no-untyped-def]
+    from firm.core.config import load_knowledge
+
+    return load_knowledge(Path(config))
+
+
 def _build(root: Path, series: Any, config: str) -> str:
     from firm.data.update import build_summary
 
-    return build_summary(root, series, _quality(config))
+    return build_summary(root, series, _quality(config), _knowledge(config))
 
 
 def _cmd_list(args: argparse.Namespace) -> int:
@@ -136,6 +142,7 @@ def _cmd_update(args: argparse.Namespace) -> int:
         todo,
         now,
         _quality(args.config),
+        knowledge=_knowledge(args.config),
         build=not args.no_build,
         err=lambda m: print(m, file=sys.stderr),
     )
@@ -248,7 +255,7 @@ def add_data_store_parsers(data: Any) -> None:
     fe.add_argument("--listed-at", help="listing date YYYY-MM-DD, needed the first time")
     fe.add_argument("--trades-pages", type=int, default=0, help="also fetch N pages of trades")
     fe.add_argument("--no-build", action="store_true", help="don't build a dataset version")
-    fe.add_argument("--config", default="config", help="config root (data quality rule)")
+    fe.add_argument("--config", default="config", help="config root (data quality, knowledge)")
     fe.add_argument("--root", help="data store (default $FIRM_DATA_ROOT or ./data)")
     fe.add_argument("--dry-run", action="store_true", help="print the requests, download nothing")
     fe.set_defaults(func=_cmd_fetch)
@@ -260,7 +267,7 @@ def add_data_store_parsers(data: Any) -> None:
     up.add_argument("--symbol", help="only this provider symbol")
     up.add_argument("--tf", help="only this timeframe")
     up.add_argument("--no-build", action="store_true", help="don't build dataset versions")
-    up.add_argument("--config", default="config", help="config root (data quality rule)")
+    up.add_argument("--config", default="config", help="config root (data quality, knowledge)")
     up.add_argument("--root", help="data store (default $FIRM_DATA_ROOT or ./data)")
     up.add_argument("--dry-run", action="store_true", help="show what would be fetched")
     up.set_defaults(func=_cmd_update)

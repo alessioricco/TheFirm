@@ -1,0 +1,23 @@
+# Knowledge margin: when a bar is known, after its close.
+# A bar is known at close + margin: every point-in-time read (`as_of`) filters
+# on that time, and a backtest on data with a margin fills at the next open
+# plus a cost for the margin (the price can move in the minutes between the
+# close and the moment the data arrives).
+# Read by deterministic code only; agents may not change it.
+knowledge: default
+rule_version: 1
+# Seconds after the close, per provider and asset class. A provider or asset
+# class not listed gets `default_margin_seconds`. The firm's own downloads
+# (kraken, coinbase, binance, yahoo) keep 0: their datasets mean what they
+# always meant. FinancialData follows quantlab's margins (owner, 2026-12-21).
+default_margin_seconds: 0
+margins:
+  financialdata:
+    crypto: 60
+    equity: 900
+fills:
+  # The margin's cost per unit traded is the expected size of the move over
+  # the margin, sqrt(2/pi) * sigma * sqrt(margin / bar length), always charged
+  # against the trade. sigma: std of the last N close-to-close returns known
+  # at the decision. Placeholder, to calibrate on real fills.
+  vol_lookback_bars: 20

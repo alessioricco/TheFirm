@@ -363,9 +363,15 @@ class ReplayRun:
             capture_methods=capture_methods(self.data_root, data["dataset_version"]),
             issued_at=datetime.now(UTC),
         )
-        bars = open_dataset(self.data_root, data["dataset_version"]).bars(
-            self.venue, self.instrument, self.tf, as_of=FAR_FUTURE
-        )
+        ds = open_dataset(self.data_root, data["dataset_version"])
+        if ds.margin_seconds():
+            # the simulator fills at the bar's open, the backtest would charge the
+            # margin: the two would disagree by design, so don't compare them yet
+            raise ValueError(
+                f"{ds.version} is known {ds.margin_seconds()} s after each close; "
+                "replay compares with the margin-0 backtest only, for now"
+            )
+        bars = ds.bars(self.venue, self.instrument, self.tf, as_of=FAR_FUTURE)
         start = self.start or (
             datetime.fromisoformat(data["hidden_from"]) if data.get("hidden_from") else None
         )

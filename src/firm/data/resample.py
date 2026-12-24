@@ -68,6 +68,8 @@ def aggregate(
                 "close": group[-1]["close"],
                 "volume": sum(g["volume"] for g in group),  # type: ignore[misc]
                 "capture_sha8": "derived",
+                # known when its last bar is known (close + the source's margin)
+                "known_at_ns": group[-1].get("known_at_ns", (start + step) * NS),
             }
         )
     return out, incomplete
@@ -79,10 +81,14 @@ def derive_bars(
     """Derive `to_tf` bars from one series' normalized files (same venue, instrument, tf)."""
     if not sources:
         raise StoreError("nothing to derive from")
-    keys = {(f.kind, f.venue, f.instrument, f.tf, f.alignment, f.derived_from) for f in sources}
+    keys = {
+        (f.kind, f.venue, f.instrument, f.tf, f.alignment, f.derived_from, f.margin_s)
+        for f in sources
+    }
     if len(keys) != 1:
         raise StoreError(f"derive from one series at a time, got {sorted(map(str, keys))}")
-    kind, venue, instrument, from_tf, alignment, _ = keys.pop()
+    kind, venue, instrument, from_tf, alignment, _, margin_s = keys.pop()
+    rules = {f.knowledge_rule for f in sources}
     if kind != "bars" or from_tf is None:
         raise StoreError("only bars can be derived")
     if alignment != "utc":
@@ -93,11 +99,21 @@ def derive_bars(
     check_derivable(from_tf, to_tf)
     with duckdb.connect() as con:
         rows = con.execute(
-            "SELECT open_time_ns, close_time_ns, open, high, low, close, volume "
+            "SELECT open_time_ns, close_time_ns, open, high, low, close, volume, "
+            "close_time_ns + $margin AS known_at_ns "
             "FROM read_parquet($files) ORDER BY open_time_ns",
-            {"files": [str(root / f.path) for f in sources]},
+            {"files": [str(root / f.path) for f in sources], "margin": margin_s * NS},
         ).fetchall()
-    cols = ["open_time_ns", "close_time_ns", "open", "high", "low", "close", "volume"]
+    cols = [
+        "open_time_ns",
+        "close_time_ns",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "known_at_ns",
+    ]
     bars, _incomplete = aggregate([dict(zip(cols, r, strict=True)) for r in rows], from_tf, to_tf)
     if not bars:
         raise StoreError(f"no complete {to_tf} bucket in {venue}:{instrument} {from_tf}")
@@ -114,4 +130,6 @@ def derive_bars(
         revisions=0,
         alignment=canonical,
         derived_from=from_tf,
+        knowledge_rule=rules.pop() if len(rules) == 1 else None,
+        margin_s=margin_s,
     )
