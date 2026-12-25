@@ -138,6 +138,15 @@ an invariant test to make other work pass: stop and ask.
   `d3` through Ollama's `/v1/systemone` endpoint. Model names come from
   config, never code.
 
+## Market data
+
+The owner's FinancialData warehouse (`$FD_DATA_ROOT`, its own project,
+`../FinancialData/docs/DATA_ACCESS.md`) is **read-only** for the firm: never
+write, move or delete anything there, and never correct its data here (report
+problems to the owner). Bring series in with `firm data import`; a missing
+series is a request to the owner. `firm data fetch`/`update` still download
+until the owner approves the switch (after the parity report).
+
 ## Environment
 
 Run every Python command through `uv run ...`. Install with

@@ -33,11 +33,12 @@ NS = 1_000_000_000
 
 
 def test_builtin_providers_are_registered() -> None:
-    assert providers.available() == ["binance", "coinbase", "kraken", "yahoo"]
+    assert providers.available() == ["binance", "coinbase", "financialdata", "kraken", "yahoo"]
     for name in providers.available():
         p = providers.get(name)
         assert isinstance(p, Provider) and p.name == name
-        assert p.licence and p.description and p.min_interval_s > 0
+        assert p.licence and p.description
+        assert p.min_interval_s > 0 or not p.downloadable  # public rate limits
 
 
 def test_unknown_provider_names_the_alternatives() -> None:

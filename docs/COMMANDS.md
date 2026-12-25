@@ -220,6 +220,45 @@ uv run firm data fetch --provider yahoo --symbol NVDA --instrument NVDA.XNAS \
     --listed-at 1999-01-22 --dry-run
 ```
 
+### firm data import
+
+Reads one bar series from the owner's FinancialData warehouse (read-only, no
+network) and stores the whole series as one capture (`warehouse`), then builds
+a dataset version. The bars count as real data and are known a margin after
+their close (`config/data/knowledge.yaml`: 1 minute crypto, 15 minutes
+shares). Importing unchanged data stores nothing; importing changed data
+replaces the series in later versions (older versions keep theirs).
+
+Needs the warehouse's library, installed once from the sibling checkout
+(`uv sync` removes it, so run this again after one; `uv run` keeps it):
+
+```bash
+uv pip install -e ../FinancialData
+```
+
+It refuses: a series that isn't there (ask the owner to add it in
+FinancialData), a disabled one, any inconsistent bar (all listed; nothing is
+stored), and a data store inside the warehouse. A share series with a split
+inside its bars is captured but gets no dataset: the firm doesn't adjust for
+splits yet. Dividends are not credited.
+
+| Option | Meaning |
+| --- | --- |
+| `SOURCE:SYMBOL:TF` | as the warehouse names it: `binance:BTCUSDT:1h`, `yahoo:NVDA:1d` |
+| `--instrument` | firm ID: `BTC-USDT`, `NVDA.XNAS` |
+| `--venue` | where it trades (default: the source; shares: e.g. `xnas`) |
+| `--asset-class`, `--quote` | `crypto` (default) or `equity`; shares need `--quote` |
+| `--listed-at` | listing date (default: the first bar), used only for a new instrument |
+| `--warehouse` | warehouse folder (default `$FD_DATA_ROOT`, from `.env`) |
+| `--no-build` | don't build a dataset version |
+| `--config` | config root (data quality, knowledge) |
+| `--root` | data store |
+
+```bash
+uv run firm data import binance:BTCUSDT:1h --instrument BTC-USDT
+uv run firm data import coinbase:BTC-USD:1d --instrument BTC-USD --no-build
+```
+
 ### firm data update
 
 Brings every downloaded series up to date: for each `api` series it asks
