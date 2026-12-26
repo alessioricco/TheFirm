@@ -50,6 +50,9 @@ export async function refreshData() {
   render();
 }
 
+// what a job does: with `bars: warehouse` nothing is downloaded
+const jobWord = () => (state.barsFrom === "warehouse" ? "Import" : "Download");
+
 function sourceBadge(methods) {
   const m = methods.join("/");
   const cls = m === "api" || m === "warehouse" ? "stage-passed" : m === "synthetic" ? "stage-closed" : "stage-submitted";
@@ -67,7 +70,7 @@ function render() {
     kpi("Series", fmt.int(s.length)),
     kpi(warehouse ? "From the warehouse" : "Downloaded", fmt.int(api_.length)),
     ...(warehouse ? [] : [kpi("Need an update", fmt.int(due.length), due.length ? "kpi-warn" : "kpi-good")]),
-    kpi(warehouse ? "Import" : "Download", state.running ? "running" : "idle", state.running ? "kpi-accent" : ""),
+    kpi(jobWord(), state.running ? "running" : "idle", state.running ? "kpi-accent" : ""),
   );
   els.count.textContent = `${fmt.int(s.length)} series`;
   els.updateAll.disabled = !!state.running || !api_.length;
@@ -114,13 +117,13 @@ async function updateDialog(one) {
       "Each one that changed becomes a new dataset version; all others are left alone." : `${todo.length} series, about ${requests} request(s) to public market-data endpoints. ` +
       "Only the new bars are fetched (plus the last two again, to catch revisions); each series becomes a new dataset version. " +
       "Synthetic and imported series are left alone.",
-    confirm: warehouse ? "Import" : "Download",
+    confirm: jobWord(),
   });
   if (!ok) return;
   const body = one ? { provider: one.provider, symbol: one.symbol, tf: one.tf } : {};
   try {
     const job = await api.post("/api/data/update", body);
-    toast(warehouse ? "Import started" : "Download started");
+    toast(`${jobWord()} started`);
     watch(job.job_id);
     await refreshData();
   } catch (err) {
@@ -205,7 +208,7 @@ function watch(jobId) {
     if (job.status !== "running") {
       clearInterval(state.poll);
       state.poll = null;
-      toast(job.status === "done" ? `Download finished: ${job.summary}` : `Download stopped: ${job.summary}`,
+      toast(job.status === "done" ? `${jobWord()} finished: ${job.summary}` : `${jobWord()} ${job.summary}`,
         job.status === "done" ? "ok" : "error", 7000);
       await refreshData();
     }
@@ -222,7 +225,7 @@ async function showJob(jobId) {
 function renderJob(job) {
   const badge = job.status === "running" ? "stage-research" : job.status === "done" ? "stage-passed" : "stage-failed";
   const picker = state.jobs.length > 1
-    ? h("select", { class: "select-sm", "aria-label": "Earlier downloads", onchange: (e) => showJob(e.target.value) },
+    ? h("select", { class: "select-sm", "aria-label": `Earlier ${jobWord().toLowerCase()}s`, onchange: (e) => showJob(e.target.value) },
       state.jobs.map((j) => h("option", { value: j.job_id, selected: j.job_id === job.job_id ? true : null },
         `${fmt.utc(j.started_at).slice(5, 16)} ${j.kind} (${j.status})`)))
     : null;
@@ -231,7 +234,7 @@ function renderJob(job) {
   els.job.hidden = false;
   clear(els.job).append(
     h("div", { class: "job-head" },
-      h("h3", {}, job.status === "running" ? "Download in progress" : "Last download"),
+      h("h3", {}, job.status === "running" ? `${jobWord()} in progress` : `Last ${jobWord().toLowerCase()}`),
       h("span", { class: `badge ${badge}` }, job.status),
       h("span", { class: "muted small" }, `${job.kind} · started ${fmt.utc(job.started_at)}`),
       h("span", { class: "spacer" }),
