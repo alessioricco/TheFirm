@@ -11,6 +11,7 @@ Times are int64 nanoseconds since the epoch, UTC. Prices are unadjusted.
 from __future__ import annotations
 
 import io
+from collections import Counter
 from collections.abc import Sequence
 from datetime import UTC, datetime
 from pathlib import Path
@@ -28,9 +29,10 @@ from firm.data.quality import Implausible, implausible_bars
 from firm.data.reference import latest_instruments, resolve
 from firm.data.store import Capture, StoreError, iter_captures, partition, sha256_bytes, write_once
 
-NORMALIZER_VERSION = "4"
+NORMALIZER_VERSION = "5"
 # 2: bar alignment, derived series; 3: implausible bars quarantined;
-# 4: known_at_ns (close + the knowledge margin, config/data/knowledge.yaml)
+# 4: known_at_ns (close + the knowledge margin, config/data/knowledge.yaml);
+# 5: crypto bars without trades left out, when the quality rule says so
 
 BAR_SCHEMA = pa.schema(
     [
@@ -74,12 +76,15 @@ class NormalizedFile(FirmModel):
     knowledge_rule: Id | None = None  # bars: the knowledge rule applied (None: before v4)
     margin_s: int = 0  # bars: known this many seconds after the close
     note: str | None = None  # bars: what a reader should know about the source
+    no_trade: int = 0  # bars left out because nothing traded in them
 
     @model_serializer(mode="wrap")
     def _without_empty_note(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
         out = handler(self)
         if out.get("note") is None:
             out.pop("note", None)  # older dataset versions keep their bytes
+        if not out.get("no_trade"):
+            out.pop("no_trade", None)
         return out
 
 
@@ -111,7 +116,9 @@ def _write_partitions(
     knowledge_rule: str | None = None,
     margin_s: int = 0,
     note: str | None = None,
+    no_trade_ns: Sequence[int] = (),
 ) -> list[NormalizedFile]:
+    untraded = Counter(_utc_year(t) for t in no_trade_ns)
     by_year: dict[int, list[dict[str, object]]] = {}
     left_out: dict[int, list[dict[str, str]]] = {}
     for q in quarantined:
@@ -154,6 +161,7 @@ def _write_partitions(
                 knowledge_rule=knowledge_rule,
                 margin_s=margin_s,
                 note=note,
+                no_trade=untraded[year],
             )
         )
     return out
@@ -199,7 +207,8 @@ def normalize_bars(
     """All bar captures for one provider symbol and timeframe -> Parquet by year.
 
     With `quality`, implausible bars (firm.data.quality) are left out as gaps
-    and listed in each file's `quarantined`; the raw captures are untouched.
+    and listed in each file's `quarantined`; crypto bars without trades are left
+    out too and counted in `no_trade`. The raw captures are untouched.
     With `knowledge`, each bar is known at close + the margin for this provider
     and asset class; without it, at its close (margin 0, no rule recorded)."""
     caps = list(
@@ -227,6 +236,10 @@ def normalize_bars(
     margin_s = knowledge.margin_seconds(provider, rec.asset_class) if knowledge else 0
     for r in rows:
         r["known_at_ns"] = int(r["close_time_ns"]) + margin_s * 1_000_000_000  # type: ignore[call-overload]
+    no_trade: list[int] = []
+    if quality is not None and quality.drop_no_trade_bars and rec.asset_class == "crypto":
+        no_trade = [int(r["open_time_ns"]) for r in rows if r["volume"] == 0]  # type: ignore[call-overload]
+        rows = [r for r in rows if r["volume"] != 0]
     left_out = implausible_bars(rows, quality) if quality is not None else []
     if left_out:
         bad = {q.open_time_ns for q in left_out}
@@ -247,6 +260,7 @@ def normalize_bars(
         knowledge_rule=knowledge.rule_id if knowledge is not None else None,
         margin_s=margin_s,
         note=note,
+        no_trade_ns=no_trade,
     )
 
 

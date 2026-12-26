@@ -242,11 +242,17 @@ Gotchas:
   `normalize_trades` reads stream captures like REST ones; the instrument
   record needs the stream's symbol (`provider_symbols: {kraken_ws: BTC/USD}`).
 - `quality.py`: `implausible_bars(bars, rule)`: a bar is implausible when any
-  price is more than `max_price_ratio` x away from the last ACCEPTED close
+  price is more than `max_price_ratio` x away from the last ACCEPTED close, or
+  its volume more than `max_volume_ratio` x the highest of the last
+  `volume_lookback_bars` accepted bars
   (point-in-time; a bad bar is never a reference). `normalize_bars(...,
   quality=)` leaves them out and lists them in `NormalizedFile.quarantined`
   with `quality_rule`; `firm data build-dataset` applies
   `config/data/quality.yaml` and prints each one. Normaliser version 3.
+  With `drop_no_trade_bars`, crypto bars with zero volume are left out too
+  (counted in `NormalizedFile.no_trade`, normaliser 5): they are gaps, not
+  implausible, so the verifier doesn't refuse older datasets holding them.
+  A derived bar needs all its finer bars, so a gap drops the derived bar.
 - `synthetic.py`: deterministic synthetic bars and trades in provider
   formats; `seed_store` / `seed_trades` write an instrument + overlapping
   captures. Tests use only this.

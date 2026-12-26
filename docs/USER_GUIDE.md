@@ -252,11 +252,16 @@ keeps only its last 720 bars, so update Kraken series at least that often
 
 Venues sometimes publish corrupt candles (a bar opening near zero). Raw
 captures keep them exactly as received; `build-dataset` leaves out any bar
-priced more than `max_price_ratio` times away from the last accepted close
-(`config/data/quality.yaml`) and lists it in the dataset manifest. If a
+priced more than `max_price_ratio` times away from the last accepted close, or
+with more than `max_volume_ratio` times the highest recent volume
+(`config/data/quality.yaml`), and lists it in the dataset manifest. If a
 verification window still contains one, the verifier judges nothing: the
 verdict is **unverified** and no trial is counted. Fix the data and build a
 new version; data is never interpolated.
+
+Crypto bars in which nothing traded are left out as gaps too (some venues send
+flat zero-volume bars for them, others send nothing); the build summary shows
+how many as `no_trade=`.
 
 ### Stream symbols
 

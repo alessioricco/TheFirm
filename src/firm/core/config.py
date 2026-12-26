@@ -322,10 +322,17 @@ class DataQualityConfig(FirmModel):
     quality: Id
     rule_version: int = Field(ge=1)
     max_price_ratio: float = Field(gt=1)  # vs the last accepted close, up or down
+    # Volume vs the highest of the last `volume_lookback_bars` accepted bars (None: unchecked)
+    max_volume_ratio: float | None = Field(default=None, gt=1)
+    volume_lookback_bars: int = Field(default=30, ge=2)
+    drop_no_trade_bars: bool = False  # crypto: a bar with zero volume is left out as a gap
 
     @property
     def rule_id(self) -> str:
-        return f"{self.quality}-v{self.rule_version}-ratio{self.max_price_ratio:g}"
+        out = f"{self.quality}-v{self.rule_version}-ratio{self.max_price_ratio:g}"
+        if self.max_volume_ratio is not None:
+            out += f"-vol{self.max_volume_ratio:g}x{self.volume_lookback_bars}"
+        return out + ("-traded" if self.drop_no_trade_bars else "")
 
 
 class KnowledgeFills(FirmModel):

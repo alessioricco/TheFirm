@@ -164,7 +164,9 @@ def import_series(
     failed = [c for c in series.card.get("checks", []) if c.get("status") == "found"]
     provider_symbol = f"{source}.{symbol}"
     venue = venue or source
-    first = datetime.fromtimestamp(body["bars"][0][0] / 1e9, tz=UTC)
+    # Some venues pad a crypto series with zero-volume bars from before it traded.
+    traded = [b[0] for b in body["bars"] if b[6]] if asset_class == "crypto" else []
+    first = datetime.fromtimestamp((traded or [body["bars"][0][0]])[0] / 1e9, tz=UTC)
     existing = latest_instruments(root).get((venue, instrument))
     ensure_instrument(
         root,

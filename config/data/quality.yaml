@@ -4,9 +4,18 @@
 # and what the verifier refuses to judge (UNVERIFIED, no trial counted).
 # Read by deterministic code only; agents may not change it.
 quality: default
-rule_version: 1
+rule_version: 2
 # A bar is implausible when any of its prices (open, high, low, close) is
 # more than this many times above or below the last accepted close: only the
 # past is used, so the rule is point-in-time. Placeholder: far above
 # genuine moves, far below the corrupt candles seen so far.
 max_price_ratio: 3.0
+# A bar is also implausible when its volume is more than this many times the
+# highest volume of the last `volume_lookback_bars` accepted bars (past only;
+# no check until there are that many). Measured on 57 real series (2026-12-26):
+# genuine spikes reach 39x, the one corrupt candle found is at 404x.
+max_volume_ratio: 100.0
+volume_lookback_bars: 30
+# Crypto only: some venues send flat zero-volume bars for periods in which
+# nothing traded, others send nothing. Left out as gaps, so both read the same.
+drop_no_trade_bars: true

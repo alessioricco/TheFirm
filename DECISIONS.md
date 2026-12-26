@@ -2104,3 +2104,26 @@ version and its `exchange-calendars` dependency are not locked here.
 
 **Rejected.** Reading the warehouse's Parquet files directly (its layout may
 change); adjusting for splits now (milestone 6, a verification change).
+
+## 2026-12-26 — Quality rule 2: impossible volumes, and bars without trades
+
+**Context.** Comparing the firm's downloads with the warehouse showed two things
+the price rule misses: a Coinbase hourly candle with about 40 times that whole
+day's volume, and flat zero-volume bars that Coinbase sends for some hours
+without trades and leaves out for others.
+
+**Decision (owner approved).** A bar is also implausible when its volume is more
+than 100 times the highest of the last 30 accepted bars: past only, no check
+until there are 30. Measured on 57 real series, genuine spikes reach 39x and the
+corrupt candle is at 404x. Crypto bars with zero volume are left out as gaps and
+counted (`no_trade`), which also removes filler from before a coin traded.
+Shares keep theirs: an index or a quiet share can have a real close without
+volume. Existing dataset versions keep their bytes and their rule.
+
+**Consequence.** Deriving a timeframe needs every finer bar, so an hour without
+trades also drops the 4h or daily bar derived from it: prefer native series.
+
+**Rejected.** Comparing with the median (genuine spikes reach well over 100x it);
+comparing an hour with its day's volume (needs a second series, and the day's
+total isn't known at the hour's close); making zero-volume bars implausible in
+the verifier (it would refuse to judge older datasets that hold them).

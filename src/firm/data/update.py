@@ -282,6 +282,8 @@ def build_summary(
         extra.append(f"revisions={rev}")
     if q := sum(len(f.quarantined) for f in files):
         extra.append(f"quarantined={q}")
+    if z := sum(f.no_trade for f in files):
+        extra.append(f"no_trade={z}")
     rows = sum(f.rows for f in files)
     return f"{manifest.dataset_version}  {rows} bars" + (f"  {' '.join(extra)}" if extra else "")
 
