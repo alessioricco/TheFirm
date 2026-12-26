@@ -143,16 +143,17 @@ class FloorRun:
 
 def real_datasets(root: Path, instrument: str, tf: str) -> list[tuple[str, str, int]]:
     """`find_datasets`, keeping only versions built entirely from real downloads
-    (capture method `api`): a real run never researches on synthetic or legacy
+    (`REAL_CAPTURE_METHODS`): a real run never researches on synthetic or legacy
     data, and a verdict on them couldn't be deployed anyway."""
     from firm.data.dataset import capture_methods, find_datasets
+    from firm.data.store import REAL_CAPTURE_METHODS
 
     out = []
     real: dict[str, bool] = {}
     for version, venue, rows in find_datasets(root, instrument, tf):
         if version not in real:
             methods = capture_methods(Path(root), version)
-            real[version] = bool(methods) and set(methods) == {"api"}
+            real[version] = bool(methods) and set(methods) <= REAL_CAPTURE_METHODS
         if real[version]:
             out.append((version, venue, rows))
     return out

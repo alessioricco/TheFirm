@@ -36,6 +36,7 @@ from firm.core.config import PromotionGate
 from firm.core.domain import LedgerEventType
 from firm.core.events import EventSink
 from firm.data.dataset import capture_methods
+from firm.data.store import REAL_CAPTURE_METHODS
 from firm.ledger.store import Ledger
 from firm.verify.effective import ReturnSeries, correlation
 from firm.verify.state import TrialRegistry
@@ -184,7 +185,7 @@ def run_gate(
         verdict_id=verdict_id,
         strategy_id=report["candidate"]["strategy_id"],
         passed=True,
-        real_data=bool(methods) and set(methods) == {"api"},
+        real_data=bool(methods) and set(methods) <= REAL_CAPTURE_METHODS,
         returns=_returns(state, report),
         in_paper=in_paper,
         gate=gate,

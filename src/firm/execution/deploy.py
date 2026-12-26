@@ -22,6 +22,7 @@ from decimal import Decimal
 from typing import Any
 
 from firm.core.domain import CheckResult, Verdict, VerdictOutcome
+from firm.data.store import REAL_CAPTURE_METHODS
 
 
 class DeploymentRefused(ValueError):
@@ -68,7 +69,7 @@ def verdict_for_deployment(
             f"verified on {data['venue']} {data['instruments']} {data['timeframe']}, "
             f"not {venue} {instrument} {tf}"
         )
-    not_real = {m: n for m, n in capture_methods.items() if m != "api"}
+    not_real = {m: n for m, n in capture_methods.items() if m not in REAL_CAPTURE_METHODS}
     if not capture_methods or not_real:
         raise DeploymentRefused(
             f"dataset {data['dataset_version']} is not all real data: {dict(capture_methods)}"

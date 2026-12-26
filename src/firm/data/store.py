@@ -91,7 +91,10 @@ def canonical_json(obj: Any) -> bytes:
 
 # --------------------------------------------------------------------------- captures
 
-CaptureMethod = Literal["api", "legacy_import", "synthetic"]
+CaptureMethod = Literal["api", "legacy_import", "synthetic", "warehouse"]
+# Real market data: downloaded or streamed by the firm, or imported from the
+# owner's warehouse. Only these can back a deployment, a promotion or research.
+REAL_CAPTURE_METHODS = frozenset({"api", "warehouse"})
 Compression = Literal["none", "zstd"]
 ZSTD_LEVEL = 10  # live trade captures: about 7x smaller (2026-12-21)
 

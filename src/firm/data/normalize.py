@@ -17,6 +17,7 @@ from pathlib import Path
 
 import pyarrow as pa
 import pyarrow.parquet as pq
+from pydantic import SerializerFunctionWrapHandler, model_serializer
 
 from firm.core.base import FirmModel, Id, Sha256
 from firm.core.config import DataQualityConfig, KnowledgeConfig
@@ -72,6 +73,14 @@ class NormalizedFile(FirmModel):
     quarantined: tuple[dict[str, str], ...] = ()  # bars left out: {open_time, reason}
     knowledge_rule: Id | None = None  # bars: the knowledge rule applied (None: before v4)
     margin_s: int = 0  # bars: known this many seconds after the close
+    note: str | None = None  # bars: what a reader should know about the source
+
+    @model_serializer(mode="wrap")
+    def _without_empty_note(self, handler: SerializerFunctionWrapHandler) -> dict[str, object]:
+        out = handler(self)
+        if out.get("note") is None:
+            out.pop("note", None)  # older dataset versions keep their bytes
+        return out
 
 
 def _parquet_bytes(table: pa.Table) -> bytes:
@@ -101,6 +110,7 @@ def _write_partitions(
     quarantined: Sequence[Implausible] = (),
     knowledge_rule: str | None = None,
     margin_s: int = 0,
+    note: str | None = None,
 ) -> list[NormalizedFile]:
     by_year: dict[int, list[dict[str, object]]] = {}
     left_out: dict[int, list[dict[str, str]]] = {}
@@ -143,6 +153,7 @@ def _write_partitions(
                 quarantined=tuple(left_out.get(year, ())),
                 knowledge_rule=knowledge_rule,
                 margin_s=margin_s,
+                note=note,
             )
         )
     return out
@@ -198,8 +209,13 @@ def normalize_bars(
         raise StoreError(f"no bar captures for {provider}:{provider_symbol} {tf}")
     rec = resolve(latest_instruments(root), provider, provider_symbol)
     source = providers.get(provider)
+    note = None
+    if source.snapshot:  # each capture is the whole series: only the latest counts
+        caps = caps[-1:]
+        source.check_usable(caps[0].read())
+        note = source.series_note(caps[0].read())
     rows, revisions = _merge(caps, source.parse_bars, "open_time_ns", tf=tf)
-    alignment = source.alignment(tf)
+    alignment = source.alignment_of(provider_symbol, tf)
     for r in rows:
         t = int(r["open_time_ns"]) // 1_000_000_000  # type: ignore[call-overload]
         if not is_aligned(t, tf, alignment):
@@ -230,6 +246,7 @@ def normalize_bars(
         quarantined=left_out,
         knowledge_rule=knowledge.rule_id if knowledge is not None else None,
         margin_s=margin_s,
+        note=note,
     )
 
 

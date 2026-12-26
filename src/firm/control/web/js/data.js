@@ -50,7 +50,7 @@ export async function refreshData() {
 
 function sourceBadge(methods) {
   const m = methods.join("/");
-  const cls = m === "api" ? "stage-passed" : m === "synthetic" ? "stage-closed" : "stage-submitted";
+  const cls = m === "api" || m === "warehouse" ? "stage-passed" : m === "synthetic" ? "stage-closed" : "stage-submitted";
   const label = m === "api" ? "downloaded" : m === "legacy_import" ? "imported" : m;
   return h("span", { class: `badge ${cls}`, title: m }, label);
 }

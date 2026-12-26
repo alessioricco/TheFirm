@@ -89,6 +89,8 @@ def add_data_routes(
         out = []
         for name in providers.available():
             p = providers.get(name)
+            if not p.downloadable:
+                continue
             out.append(
                 {
                     "name": name,
