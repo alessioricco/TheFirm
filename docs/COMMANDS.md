@@ -1265,6 +1265,7 @@ Run with `uv run python scripts/<name>` (shell scripts directly).
 | `check_repo.py` | The public-repo guard: no data, secrets, machine paths, big files, or strategy code outside `examples/strategies/`, `src/` and `tests/` (agent strategies live in the private store). `--staged` (pre-commit hook) or `--all` (CI). |
 | `firm-remote <firm args>` | From a development machine: runs `uv run firm <args>` in the firm's folder on the machine that holds the firm, over ssh, every argument quoted intact. Host alias and folder in `private/firm-host.env` (from `firm-host.env.example`). The `/firm-*` console commands use it when that file exists. Run directly: `scripts/firm-remote paper status`. |
 | `install_paper_service.sh <name>` | Linux only: installs the `firm-paper@<name>` systemd user unit and its config file, the bus unit and the daily data timers (see `deploy/README.md`). Starts nothing. |
+| `alert_on_failure.sh <unit>` | Linux only: a Telegram alert when that systemd user unit fails, e.g. `scripts/alert_on_failure.sh fdata-sync` for the warehouse's daily sync. Adds one drop-in; starts nothing (see `deploy/README.md`, 4c). |
 
 ```bash
 uv run python scripts/download_data.py --providers
