@@ -8,6 +8,7 @@ Description=The firm: daily update of the bar series
 Documentation=file://@REPO@/deploy/README.md
 # When both are due (at boot, after a missed night), the warehouse syncs first.
 After=fdata-sync.service
+OnFailure=firm-alert@%N.service
 
 [Service]
 Type=oneshot

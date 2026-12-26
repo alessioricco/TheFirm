@@ -888,6 +888,23 @@ the ledger.
 | `--config` | config root (`notify.yaml`) |
 | `--state-root` | ledger |
 
+### firm notify unit-failed
+
+Tells the owner that a systemd unit failed: one urgent alert with the command
+that shows its log, recorded in the ledger. systemd runs it
+(`deploy/systemd/firm-alert@.service`) when the daily data update fails. Exit 1:
+not delivered; 2: no Telegram settings.
+
+| Option | Meaning |
+| --- | --- |
+| `UNIT` | the unit's name, e.g. `firm-data-update` |
+| `--config` | config root (`notify.yaml`) |
+| `--state-root` | ledger |
+
+```bash
+uv run firm notify unit-failed firm-data-update
+```
+
 ## firm research
 
 The research floor (milestone 3, being built): dossiers, the owner's

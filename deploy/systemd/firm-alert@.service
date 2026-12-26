@@ -1,0 +1,22 @@
+# Tells the owner on Telegram that the unit named by the instance failed. Started
+# by systemd itself (`OnFailure=firm-alert@%N.service` in that unit), so it works
+# even when the unit's program can't start. Installed by
+# scripts/install_paper_service.sh (@REPO@ filled in); see deploy/README.md.
+
+[Unit]
+Description=The firm: alert the owner that %i failed
+Documentation=file://@REPO@/deploy/README.md
+# Not delivered (no network): try again every 5 minutes, up to 12 times.
+StartLimitIntervalSec=2h
+StartLimitBurst=12
+
+[Service]
+Type=oneshot
+WorkingDirectory=@REPO@
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@REPO@/.venv/bin/firm notify unit-failed %i
+Restart=on-failure
+RestartSec=300
+# 2 = no Telegram settings: trying again can't change that.
+RestartPreventExitStatus=2
+NoNewPrivileges=yes
