@@ -481,14 +481,24 @@ def create_app(
         led = _ledger()
         head = led.head()
         last = head.sequence if head else -1
+
+        async def until_closed() -> None:
+            while (await ws.receive())["type"] != "websocket.disconnect":
+                pass  # the page sends nothing; ignore it if it does
+
+        # Watched on its own: sending would only notice at the next event, and a
+        # quiet ledger has none (the loop would outlive the tab and block shutdown).
+        closed = asyncio.create_task(until_closed())
         try:
-            while True:
+            while not closed.done():
                 for e in led.read(from_sequence=last + 1):
                     await ws.send_json(_event(e))
                     last = e.sequence
-                await asyncio.sleep(poll_seconds)
+                await asyncio.wait({closed}, timeout=poll_seconds)
         except WebSocketDisconnect:
             return
+        finally:
+            closed.cancel()
 
     return app
 

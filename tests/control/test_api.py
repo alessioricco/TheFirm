@@ -188,3 +188,42 @@ def test_url_prints_a_one_click_local_login(tmp_path, capsys) -> None:
     assert main(["dashboard", "url", "--state-root", str(tmp_path), "--port", "8765"]) == 0
     out = capsys.readouterr().out.strip()
     assert out == f"http://127.0.0.1:8765/login?token={load_or_create_token(tmp_path)}"
+
+
+def test_live_updates_end_when_the_browser_leaves(tmp_path) -> None:
+    """On a quiet ledger nothing is ever sent, so the server must notice by itself:
+    otherwise each closed tab polls the ledger forever and `serve` can't stop."""
+    import asyncio
+
+    from firm.control.api import COOKIE, load_or_create_token
+
+    state = tmp_path / "state"
+    app = create_app(
+        config_root=REPO / "config", data_root=tmp_path / "data", state_root=state, poll_seconds=30
+    )
+    key = load_or_create_token(state)
+    scope = {
+        "type": "websocket",
+        "asgi": {"version": "3.0"},
+        "path": "/api/live",
+        "raw_path": b"/api/live",
+        "root_path": "",
+        "scheme": "ws",
+        "query_string": b"",
+        "headers": [(b"cookie", f"{COOKIE}={key}".encode())],
+        "client": ("127.0.0.1", 1),
+        "server": ("127.0.0.1", 2),
+        "subprotocols": [],
+        "state": {},
+    }
+    incoming = [{"type": "websocket.connect"}, {"type": "websocket.disconnect", "code": 1001}]
+    sent: list[str] = []
+
+    async def receive():
+        return incoming.pop(0)
+
+    async def send(message) -> None:
+        sent.append(message["type"])
+
+    asyncio.run(asyncio.wait_for(app(scope, receive, send), timeout=3))
+    assert sent == ["websocket.accept"]
