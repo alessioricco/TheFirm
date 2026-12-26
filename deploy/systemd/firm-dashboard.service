@@ -1,0 +1,22 @@
+# The owner's dashboard on the home network (`firm dashboard serve
+# --home-network`): IPv4 only, private addresses only, login token needed. The
+# port is FIRM_DASHBOARD_PORT in the checkout's .env. Never forward it on the
+# router. Installed by scripts/install_paper_service.sh; see deploy/README.md.
+
+[Unit]
+Description=The firm: dashboard on the home network
+Documentation=file://@REPO@/docs/DASHBOARD.md
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+WorkingDirectory=@REPO@
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@REPO@/.venv/bin/firm dashboard serve --home-network
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=15
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=default.target

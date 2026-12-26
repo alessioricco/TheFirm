@@ -1,6 +1,7 @@
 """The control API behind the dashboard (M3 plan, M3a): FastAPI, REST + one WebSocket.
 
-Loopback only for now, and only for the owner:
+Loopback by default, or the home network (firm.control.network), and only for
+the owner:
 
 - **Token**: a random token in `<state>/dashboard/token` (mode 600), created
   on first use. `GET /login?token=...` (the URL `firm dashboard url` prints)
@@ -9,7 +10,8 @@ Loopback only for now, and only for the owner:
   answers without it, and no response contains it.
 - **Cross-site requests**: changes need a JSON body (415 otherwise), which a
   form on another site can't send without a CORS preflight this API never
-  answers; the cookie is SameSite=Strict; the WebSocket checks the cookie.
+  answers; the cookie is SameSite=Strict; the WebSocket checks the
+  cookie and that its page came from this same address and port.
 - **What it can do**: read the research floor and steer it (start, pause,
   resume, redirect, close, floor brief: the same as `firm research`, each an
   OWNER_COMMAND "via dashboard"); review the senior quant's brief proposals
@@ -37,6 +39,7 @@ from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 from firm.control.data_api import add_data_routes
+from firm.control.network import same_origin
 from firm.control.research import (
     approve_proposal,
     dossier_view,
@@ -474,7 +477,8 @@ def create_app(
 
     @app.websocket("/api/live")
     async def live(ws: WebSocket) -> None:
-        if not _ok(ws.cookies.get(COOKIE)):
+        here = same_origin(ws.headers.get("origin"), ws.headers.get("host"))
+        if not here or not _ok(ws.cookies.get(COOKIE)):
             await ws.close(code=4401)
             return
         await ws.accept()

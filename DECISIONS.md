@@ -2149,3 +2149,24 @@ warehouse syncs once a day, too late for a decision at the close.
 **Rejected.** Removing the download code (the public repo would have no way to
 get data); falling back to a download when the warehouse lacks a series (two
 sources for one series, silently).
+
+## 2026-12-26 — The dashboard on the home network
+
+**Context.** The owner wants the dashboard at `<host>.local` from any machine at
+home, like their other private sites. It was loopback only (2026-11-19), and it
+can use the kill switch and steer research.
+
+**Decision (owner).** `firm dashboard serve --home-network`, run by
+`firm-dashboard.service`. The default stays loopback, and `--host` still refuses
+other addresses. The switch listens on IPv4 only (the machine's IPv6 addresses
+are public), answers only clients with a private address and requests for the
+machine's own name or a private IP, and keeps the login token. The live-updates
+socket now also requires a page of the same address and port: cookies ignore
+ports, so another site on the machine could have listened in.
+
+**Accepted.** Plain HTTP: someone capturing traffic on the home network could
+read the token. HTTPS would need a certificate installed on every device; the
+SSH tunnel stays for anyone who wants encryption.
+
+**Rejected.** No login, as on a site that only shows data; a reverse proxy
+(another service to run, for no added safety here).

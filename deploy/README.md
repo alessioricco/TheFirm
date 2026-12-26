@@ -119,6 +119,19 @@ systemctl --user list-timers firm-data-update.timer
 journalctl --user -u firm-data-update -n 20
 ```
 
+## 4d. The dashboard on the home network
+
+`firm-dashboard.service` serves the dashboard to the machines at home at
+`http://<host>.local:<port>` (`FIRM_DASHBOARD_PORT` in `.env`, else 8765): IPv4
+only, private addresses only, and the login token is still needed. Never
+forward the port on the router. Safety and limits:
+[DASHBOARD.md](../docs/DASHBOARD.md#8-from-another-machine).
+
+```bash
+systemctl --user enable --now firm-dashboard
+.venv/bin/firm dashboard url --home-network     # your login link: keep it private
+```
+
 ## 5. Stop and check
 
 ```bash

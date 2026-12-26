@@ -1016,7 +1016,8 @@ target=None, opt_in=None)` (firm rule 8). A shared library: imports only
   `/api/ledger` pages events; WebSocket `/api/live` polls the ledger and
   pushes events after the head it saw on connect. No route touches orders,
   risk, config or budgets (a test checks the route names). Docs, OpenAPI
-  and Swagger are off. `firm dashboard serve` refuses any host but
+  and Swagger are off. `firm dashboard serve` (without `--home-network`, see
+  `network.py`: IPv4, private clients, own host names) refuses any host but
   loopback. Page support: `/static/<path>` (behind the token, only files
   inside `web/` with a known type), `/api/meta` (market and timeframe
   names), `/api/commands` (`command_catalog(build_parser())`: every CLI

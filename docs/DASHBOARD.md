@@ -259,9 +259,9 @@ On a narrow window or a phone the panels stack in one column.
 
 ## 7. How it is kept safe
 
-- **Loopback only.** `serve` listens on 127.0.0.1 and refuses any other
-  address. Nothing on your network can reach it unless you tunnel to it
-  yourself ([section 8](#8-from-another-machine)).
+- **Loopback by default.** `serve` listens on 127.0.0.1 and refuses any other
+  address. Only `--home-network` opens it to the machines at home, with its own
+  limits ([section 8](#8-from-another-machine)).
 - **Owner only.** Every page, file and API call needs the token. Responses
   never contain it. There is no interactive API explorer.
 - **No cross-site tricks.** Changes must be JSON requests, which another
@@ -286,9 +286,28 @@ On a narrow window or a phone the panels stack in one column.
 
 ## 8. From another machine
 
-The dashboard only listens on the machine's own loopback address. To use it
-from another computer (for example the Mac, while the firm runs on another
-machine you can reach over SSH), forward the port over SSH:
+**On the home network.** On the firm's machine:
+
+```bash
+uv run firm dashboard serve --home-network      # or the service: deploy/README.md, 4d
+uv run firm dashboard url --home-network        # http://<host>.local:8765/login?token=...
+```
+
+Open that link once in each browser you use; after that,
+`http://<host>.local:8765/` is enough. It answers IPv4 clients with a private
+address only, under the machine's own name or private IP address, and still
+wants the login. Know its limits:
+
+- It is plain HTTP, so someone already on your network who can capture its
+  traffic could read the token. Use it only on a network you trust, and never
+  forward the port on the router. The SSH tunnel below is encrypted.
+- A browser sends a site's cookies to every port of the same machine name, so
+  the other web servers on that machine receive the token too. Run only ones
+  you trust there.
+- To lock everyone out, delete `<state>/dashboard/token` and restart `serve`.
+
+**Over SSH.** From a computer that can reach the firm's machine over SSH,
+forward the port instead (`serve` can stay on loopback):
 
 ```bash
 ssh -N -L 8765:127.0.0.1:8765 you@firm-host     # on your computer; leave it running
@@ -303,8 +322,7 @@ If 8765 is taken on the firm's machine (another app uses it), set
 `FIRM_DASHBOARD_PORT` in that machine's `.env`. `serve` and `url` both use it,
 and the tunnel forwards that port on both ends:
 `ssh -N -L <port>:127.0.0.1:<port> you@firm-host`.
-Access over a private network such as Tailscale is planned; never open the
-port to the internet.
+Never open the port to the internet.
 
 ## 9. Troubleshooting
 
@@ -312,7 +330,8 @@ port to the internet.
 | --- | --- |
 | The page says "Please log in again" | Run `uv run firm dashboard url` and open the link. If you deleted the token, restart `serve` first. |
 | The browser can't connect | Is `firm dashboard serve` still running? Same port in the link (`--port` on both `serve` and `url`)? |
-| `refusing to serve on <host>: loopback only` | By design. Use the default host and an SSH tunnel for another machine. |
+| `refusing to serve on <host>: loopback only` | By design. For another machine use `--home-network` or an SSH tunnel. |
+| `forbidden` in the browser | With `--home-network`: use the machine's own name (`<host>.local`) or its private IPv4 address, from a machine at home. |
 | Port already in use (uvicorn error at start) | Another program, or another dashboard, uses 8765: `--port 8766` on both `serve` and `url`. |
 | Trading shows "No paper run yet" | The dashboard reads another state folder than the run: pass the run's `--state-root` (and `--root`). |
 | The price chart says the report or dataset isn't readable | The run's verifier report must be in `<state>/reports/` and its dataset in the data store you passed with `--root`. |
