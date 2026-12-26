@@ -8,6 +8,11 @@ another machine (the DGX since 2026-12-21): run each `firm ...` below as
 `scripts/firm-remote ...` (outside the sandbox: it uses ssh). Without that
 file, run them locally as written.
 
+**Where bars come from.** If `config/data/source.yaml` says `bars: warehouse`
+(the default since 2026-12-26), `firm data update` imports
+the warehouse series again and uses no network: skip step 1 and never change
+that setting yourself.
+
 Update the downloaded series in the git-ignored data store
 (docs/COMMANDS.md, "firm data update"). Filter from the owner:
 `$ARGUMENTS` (empty: every downloaded series). Use

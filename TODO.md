@@ -305,12 +305,15 @@ Owner decisions 2026-11-16:
 
 - [x] (2026-12-24) Step 4: `firm data import` (DECISIONS; installed by hand,
       not as a locked extra).
-- [ ] After its merge: in the running checkout, add `FD_DATA_ROOT` to `.env`
+- [x] (2026-12-26) After its merge: in the running checkout, add `FD_DATA_ROOT` to `.env`
       (owner) and `uv pip install -e ../FinancialData`.
-- [ ] Step 5: parity report (every series the firm downloaded against the
+- [x] (2026-12-26) Step 5: parity report (every series the firm downloaded against the
       warehouse, differences listed with causes; in `private/`).
-- [ ] Step 6: the switch, only after the owner approves the parity report:
-      `firm data fetch|update` stop downloading bars.
+- [x] (2026-12-26, owner approved) Step 6: the switch: `bars: warehouse` in
+      `config/data/source.yaml`; quality rule 2 (DECISIONS).
+- [ ] Owner: add `binance:BTCUSDT:4h` to FinancialData's datasets.csv, before the
+      switch is merged. Then import each series the firm uses once
+      (`firm data import`); `firm data update` keeps them current.
 - [ ] Split (and dividend) adjustment for share series, with milestone 6: until
       then a series with a split inside its bars gets no dataset. Owner: agree?
 

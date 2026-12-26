@@ -181,6 +181,13 @@ Gotchas:
   `downloadable`; alignment is the source's (`alignment_of`); `check_usable`
   refuses a split inside the bars; corporate actions stay in the capture,
   nothing consumes them yet.
+- Where bars come from is `config/data/source.yaml` (`load_bar_source`,
+  2026-12-26). With `warehouse`, `firm data fetch`, the dashboard's download and
+  `scripts/download_data.py` refuse (`warehouse.refuse_download`), and
+  `run_update` imports `warehouse` series again (`reimport`, which takes venue,
+  asset class and quote from the instrument record) and never downloads. The
+  paper run's `RestBars` doesn't read this setting: it needs each bar at its
+  close, so it still asks its venue and stores those captures as `api`.
 - "Real data" is `store.REAL_CAPTURE_METHODS` (`api`, `warehouse`): the
   deployment gate, the promotion gate and the research floor all use it.
 - `compact.py` (2026-12-21): `compress_captures(root, kind=, provider=,

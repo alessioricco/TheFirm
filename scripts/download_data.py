@@ -2,7 +2,8 @@
 
 Prefer `firm data fetch` (same options, and it builds the dataset version)
 and `firm data update` (only the new bars of every downloaded series).
-This script stays for existing notes and scripts.
+This script stays for existing notes and scripts. Both refuse while bars come
+from the FinancialData warehouse (config/data/source.yaml).
 
 Never run by tests (they use fake transports). Public endpoints only, no
 keys. Every response is stored exactly as received, as one capture with its
@@ -28,11 +29,14 @@ from __future__ import annotations
 import argparse
 import sys
 from datetime import UTC, datetime
+from pathlib import Path
 
+from firm.core.config import load_bar_source
 from firm.data import providers
 from firm.data.fetch import Fetcher, plan
 from firm.data.store import data_root
 from firm.data.update import fetch_series
+from firm.data.warehouse import refuse_download
 
 
 def _day(s: str) -> datetime:
@@ -54,6 +58,7 @@ def main(argv: list[str] | None = None, *, fetcher: Fetcher | None = None) -> in
     ap.add_argument("--listed-at", help="listing date, needed the first time")
     ap.add_argument("--trades-pages", type=int, default=0, help="also fetch N pages of trades")
     ap.add_argument("--root", help="data store (default $FIRM_DATA_ROOT or ./data)")
+    ap.add_argument("--config", default="config", help="config root (data/source.yaml)")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args(argv)
 
@@ -68,6 +73,8 @@ def main(argv: list[str] | None = None, *, fetcher: Fetcher | None = None) -> in
     if not (args.provider and args.symbol and args.instrument):
         ap.error("--provider, --symbol and --instrument are required")
 
+    if load_bar_source(Path(args.config)) == "warehouse":
+        raise ValueError(refuse_download(args.provider, args.symbol, args.tf, args.instrument))
     start = _day(args.since) if args.since else None
     end = _day(args.until) if args.until else datetime.now(UTC)
     if args.dry_run:

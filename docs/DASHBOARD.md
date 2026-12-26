@@ -206,6 +206,10 @@ the first bar, the last closed bar, its age, and what an update would do
 count the series, the downloaded ones, those needing an update, and
 whether a download is running.
 
+With `bars: warehouse` in `config/data/source.yaml` (the default), nothing is
+downloaded: **Update all** and **Update** import the warehouse series again,
+and **Download a series** is hidden. With `bars: download`:
+
 - **Update all** (or **Update** on one row) fetches only the new bars of
   the downloaded series, as `firm data update`, after a confirmation that
   says how many series and requests. Synthetic and imported series are

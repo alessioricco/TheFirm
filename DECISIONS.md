@@ -2127,3 +2127,25 @@ trades also drops the 4h or daily bar derived from it: prefer native series.
 comparing an hour with its day's volume (needs a second series, and the day's
 total isn't known at the hour's close); making zero-volume bars implausible in
 the verifier (it would refuse to judge older datasets that hold them).
+
+## 2026-12-26 — Bars come from the warehouse, by one setting (plan step 6)
+
+**Context.** The parity report compared every series the firm had downloaded with
+the warehouse: values agree except for a few daily bars that the firm held in a
+version the venue later corrected. The owner approved the switch.
+
+**Decision.** `config/data/source.yaml` says where bars come from. `warehouse`
+(the default): `firm data fetch`, the dashboard's download and
+`scripts/download_data.py` refuse and name the import command; `firm data
+update` imports every warehouse series again. `download` keeps the old
+behaviour, for a public clone without a warehouse. Series and datasets from
+before the switch stay as they are, and verdicts on them stay reproducible.
+Mixing old and new bars of one series in a dataset is already refused: their
+knowledge margins differ.
+
+**Not switched.** The paper run asks its venue for each closed bar. The
+warehouse syncs once a day, too late for a decision at the close.
+
+**Rejected.** Removing the download code (the public repo would have no way to
+get data); falling back to a download when the warehouse lacks a series (two
+sources for one series, silently).

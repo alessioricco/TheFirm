@@ -121,6 +121,8 @@ Exit codes: 0 pass, 1 fail, 2 unverified, 3 error.
 
 ### Real market data
 
+The owner's firm imports its bars from a separate data warehouse. Without one,
+first set `bars: download` in `config/data/source.yaml`; then
 `firm data fetch` downloads public market data (no API keys) from any
 registered provider into your local data store, and `firm data update`
 brings every downloaded series up to date; you run it yourself, tests

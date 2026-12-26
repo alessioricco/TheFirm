@@ -52,6 +52,23 @@ def _knowledge(config: str):  # type: ignore[no-untyped-def]
     return load_knowledge(Path(config))
 
 
+def _source(config: str):  # type: ignore[no-untyped-def]
+    from firm.core.config import load_bar_source
+
+    return load_bar_source(Path(config))
+
+
+def refresher(root: Path, warehouse: str | None = None):  # type: ignore[no-untyped-def]
+    """Import one stored warehouse series again; True if it changed."""
+    from firm.data.warehouse import open_warehouse, reimport
+
+    def refresh(series: Any) -> bool:
+        wh = open_warehouse(warehouse)
+        return reimport(root, wh, provider_symbol=series.symbol, tf=series.tf, clock=_now).new
+
+    return refresh
+
+
 def _build(root: Path, series: Any, config: str) -> str:
     from firm.data.update import build_summary
 
@@ -66,11 +83,11 @@ def _cmd_list(args: argparse.Namespace) -> int:
     now = _now()
     rows = stored_series(root, provider=args.provider, symbol=args.symbol, tf=args.tf)
     if args.json:
-        out = [series_view(s, now) for s in rows]
+        out = [series_view(s, now, _source(args.config)) for s in rows]
         print(json.dumps(out, indent=2))
         return 0
     if not rows:
-        print(f"no bar series in {root}/raw; download one with `firm data fetch`")
+        print(f"no bar series in {root}/raw; get one with `firm data import` or `fetch`")
         return 0
     print(
         f"{'SERIES':<28} {'INSTRUMENT':<22} {'CAPTURED':<14} {'N':>4}  "
@@ -83,7 +100,8 @@ def _cmd_list(args: argparse.Namespace) -> int:
             f"{_fmt(s.first_open, day=True):<10}  {_fmt(s.last_close):<16}  "
             f"{age(s.last_close, now)}"
         )
-    print("update the api series with `firm data update` (synthetic and imported ones are skipped)")
+    which = "imported" if _source(args.config) == "warehouse" else "downloaded"
+    print(f"bring the {which} series up to date with `firm data update` (others are skipped)")
     return 0
 
 
@@ -92,6 +110,12 @@ def _cmd_fetch(args: argparse.Namespace) -> int:
     from firm.data.store import data_root
     from firm.data.update import fetch_series, stored_series
 
+    if _source(args.config) == "warehouse":
+        from firm.data.warehouse import refuse_download
+
+        why = refuse_download(args.provider, args.symbol, args.tf, args.instrument)
+        print(f"error: {why}", file=sys.stderr)
+        return EXIT_ERROR
     start, end = _day(args.since), _day(args.until) or _now()
     if args.dry_run:
         for req in plan(args.provider, args.symbol, args.tf, start=start, end=end):
@@ -127,11 +151,11 @@ def _cmd_update(args: argparse.Namespace) -> int:
     now = _now()
     todo = stored_series(root, provider=args.provider, symbol=args.symbol, tf=args.tf)
     if not todo:
-        print("no matching bar series in the store; download one with `firm data fetch`")
+        print("no matching bar series in the store; get one with `firm data import` or `fetch`")
         return 0
     if args.dry_run:
         for s in todo:
-            p = plan_update(s, now)
+            p = plan_update(s, now, _source(args.config))
             print(f"{s.key:<28} {p.note}")
             for req in p.requests:
                 print("  GET", req.url)
@@ -142,6 +166,8 @@ def _cmd_update(args: argparse.Namespace) -> int:
         todo,
         now,
         _quality(args.config),
+        source_of_bars=_source(args.config),
+        refresh=refresher(root, args.warehouse),
         knowledge=_knowledge(args.config),
         build=not args.no_build,
         err=lambda m: print(m, file=sys.stderr),
@@ -277,6 +303,7 @@ def add_data_store_parsers(data: Any) -> None:
     lst.add_argument("--provider")
     lst.add_argument("--symbol", help="as the provider spells it")
     lst.add_argument("--tf")
+    lst.add_argument("--config", default="config", help="config root (where bars come from)")
     lst.add_argument("--json", action="store_true", help="machine-readable output")
     lst.set_defaults(func=_cmd_list)
 
@@ -297,7 +324,7 @@ def add_data_store_parsers(data: Any) -> None:
     im.add_argument("--root", help="data store (default $FIRM_DATA_ROOT or ./data)")
     im.set_defaults(func=_cmd_import)
 
-    fe = data.add_parser("fetch", help="download a series (first time, or a backfill) - network")
+    fe = data.add_parser("fetch", help="download a series (only with `bars: download`) - network")
     fe.add_argument("--provider", required=True, help=f"one of: {', '.join(_downloadable())}")
     fe.add_argument(
         "--symbol", required=True, help="as the provider spells it: BTCUSDT, BTC-USD, NVDA"
@@ -320,11 +347,12 @@ def add_data_store_parsers(data: Any) -> None:
     fe.set_defaults(func=_cmd_fetch)
 
     up = data.add_parser(
-        "update", help="bring every downloaded series up to date (only new bars) - network"
+        "update", help="bring every series up to date, from the warehouse or its provider"
     )
     up.add_argument("--provider", help="only this provider")
     up.add_argument("--symbol", help="only this provider symbol")
     up.add_argument("--tf", help="only this timeframe")
+    up.add_argument("--warehouse", help="warehouse root (default $FD_DATA_ROOT)")
     up.add_argument("--no-build", action="store_true", help="don't build dataset versions")
     up.add_argument("--config", default="config", help="config root (data quality, knowledge)")
     up.add_argument("--root", help="data store (default $FIRM_DATA_ROOT or ./data)")

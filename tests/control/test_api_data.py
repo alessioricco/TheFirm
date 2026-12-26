@@ -13,8 +13,9 @@ from firm.core.domain import LedgerEventType
 from firm.data.fetch import Fetcher
 from firm.ledger.sink import ledger_path
 from firm.ledger.store import Ledger
-from market_fakes import DAY, START, Market
+from market_fakes import DAY, START, Market, download_config
 from verify_helpers import REPO
+from warehouse_fakes import FakeWarehouse, bars
 
 FETCH = {
     "provider": "binance",
@@ -28,6 +29,10 @@ FETCH = {
 
 @pytest.fixture
 def env(tmp_path):
+    return _env(tmp_path, download_config(tmp_path))
+
+
+def _env(tmp_path, config):
     data, state = tmp_path / "data", tmp_path / "state"
     market = Market(START + 100 * DAY + timedelta(hours=5))
 
@@ -35,7 +40,7 @@ def env(tmp_path):
         return Fetcher(root, transport=market, clock=lambda: market.now, sleep=lambda s: None)
 
     app = create_app(
-        config_root=REPO / "config",
+        config_root=config,
         data_root=data,
         state_root=state,
         data_fetcher=fetcher,
@@ -127,3 +132,26 @@ def test_a_failed_series_marks_the_job_failed(env) -> None:
     assert job["status"] == "failed"
     assert "1 of 1 series failed" in job["summary"]
     assert any(line["level"] == "error" and "FAILED" in line["text"] for line in job["lines"])
+
+
+def test_with_the_warehouse_the_page_imports_and_never_downloads(tmp_path, monkeypatch) -> None:
+    import firm.data.warehouse as module
+
+    client, market, _state, _ = _env(tmp_path, REPO / "config")
+    wh = FakeWarehouse()
+    monkeypatch.setattr(module, "open_warehouse", lambda root=None: wh)
+    refused = client.post("/api/data/fetch", json=FETCH)
+    assert refused.status_code == 409 and "firm data import" in refused.json()["detail"]
+
+    wh.put(("binance", "BTCUSDT", "1d"), bars(30))
+    module.import_series(
+        tmp_path / "data", wh, source="binance", symbol="BTCUSDT", tf="1d", instrument="BTC-USDT"
+    )
+    view = client.get("/api/data").json()
+    assert view["bars_from"] == "warehouse"
+    assert view["series"][0]["reimport"] and view["series"][0]["updatable"]
+    wh.put(("binance", "BTCUSDT", "1d"), bars(35))
+    job = client.post("/api/data/update", json={}).json()
+    assert job["status"] == "done", job
+    assert any("35 bars" in line["text"] for line in job["lines"])
+    assert market.urls == []
