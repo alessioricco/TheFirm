@@ -1,0 +1,17 @@
+# Brings the store's bars up to date (`firm data update`): imports every series
+# taken from the FinancialData warehouse again and builds a dataset version of
+# each one that changed. Run daily by firm-data-update.timer. Installed by
+# scripts/install_paper_service.sh (@REPO@ filled in); see deploy/README.md.
+
+[Unit]
+Description=The firm: daily update of the bar series
+Documentation=file://@REPO@/deploy/README.md
+# When both are due (at boot, after a missed night), the warehouse syncs first.
+After=fdata-sync.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=@REPO@
+Environment=PYTHONUNBUFFERED=1
+ExecStart=@REPO@/.venv/bin/firm data update
+NoNewPrivileges=yes

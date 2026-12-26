@@ -20,7 +20,8 @@ conf_dir="$HOME/.config/firm"
 conf="$conf_dir/paper-$name.conf"
 
 mkdir -p "$units" "$conf_dir"
-for unit in firm-paper@.service firm-bus.service firm-data-retention.service firm-data-retention.timer; do
+for unit in firm-paper@.service firm-bus.service firm-data-retention.service firm-data-retention.timer \
+    firm-data-update.service firm-data-update.timer; do
     sed -e "s|@REPO@|$repo|g" \
         "$repo/deploy/systemd/$unit" > "$units/$unit"
 done
@@ -31,7 +32,7 @@ else
     echo "kept $conf"
 fi
 systemctl --user daemon-reload
-echo "installed firm-paper@.service, firm-bus.service, firm-data-retention.{service,timer} in $units"
+echo "installed firm-paper@.service, firm-bus.service, firm-data-{retention,update}.{service,timer} in $units"
 cat <<NEXT
 
 Next (deploy/README.md):

@@ -281,7 +281,8 @@ whose next bar hasn't closed yet makes no request. Synthetic and imported
 series are skipped. Each updated series becomes a new dataset version,
 printed with its bar count, `gaps` (missing bars on a fixed grid,
 quarantined ones included), `revisions` and `quarantined`. A failed series
-is reported and the others carry on (exit 3); rerunning is safe. Kraken
+is reported and the others carry on (exit 3); rerunning is safe. On the
+DGX, `firm-data-update.timer` runs it daily at 06:30 (`deploy/README.md`). Kraken
 serves only its last 720 bars, so a Kraken series left longer than that
 keeps a gap (the dry run says so).
 
@@ -1243,7 +1244,7 @@ Run with `uv run python scripts/<name>` (shell scripts directly).
 | `bus_smoke.py` | Starts a throwaway `nats-server` (a free port, a temporary folder: never your running bus) exactly as `firm bus up` does and checks the bus end to end: the order path, heartbeats, durable delivery, alerts, the kill switch (a kill sent while risk was down still arrives; only control may send one), and that the server refuses what the permission table forbids. Run after changing `src/firm/bus/`. |
 | `check_repo.py` | The public-repo guard: no data, secrets, machine paths, big files, or strategy code outside `examples/strategies/`, `src/` and `tests/` (agent strategies live in the private store). `--staged` (pre-commit hook) or `--all` (CI). |
 | `firm-remote <firm args>` | From a development machine: runs `uv run firm <args>` in the firm's folder on the machine that holds the firm, over ssh, every argument quoted intact. Host alias and folder in `private/firm-host.env` (from `firm-host.env.example`). The `/firm-*` console commands use it when that file exists. Run directly: `scripts/firm-remote paper status`. |
-| `install_paper_service.sh <name>` | Linux only: installs the `firm-paper@<name>` systemd user unit and its config file (see `deploy/README.md`). Starts nothing. |
+| `install_paper_service.sh <name>` | Linux only: installs the `firm-paper@<name>` systemd user unit and its config file, the bus unit and the daily data timers (see `deploy/README.md`). Starts nothing. |
 
 ```bash
 uv run python scripts/download_data.py --providers
