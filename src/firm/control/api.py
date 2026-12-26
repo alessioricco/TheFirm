@@ -34,7 +34,15 @@ import secrets
 from pathlib import Path
 from typing import Any, Literal
 
-from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import (
+    Depends,
+    FastAPI,
+    HTTPException,
+    Request,
+    Response,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
@@ -55,6 +63,7 @@ from firm.ledger.store import Ledger
 from firm.research.dossier import DossierError
 
 COOKIE = "firm_dashboard"
+REMEMBER_SECONDS = 90 * 24 * 3600  # a browser stays logged in this long after its last visit
 WEB = Path(__file__).with_name("web")
 LOOPBACK = {"127.0.0.1", "::1", "localhost"}
 VIEWS = ("research", "trading")  # the named views whose panel layouts are saved
@@ -169,6 +178,16 @@ def create_app(
         if not _ok(sent):
             raise HTTPException(401, "log in with the URL `firm dashboard url` prints")
 
+    def remember(response: Response) -> None:
+        response.set_cookie(
+            COOKIE,
+            expected,
+            max_age=REMEMBER_SECONDS,
+            httponly=True,
+            samesite="strict",
+            path="/",
+        )
+
     async def json_body(request: Request) -> None:
         if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
             raise HTTPException(415, "changes need a JSON body")
@@ -202,12 +221,15 @@ def create_app(
         if not _ok(token):
             raise HTTPException(401, "wrong or missing token")
         r = RedirectResponse("/", status_code=303)
-        r.set_cookie(COOKIE, token, httponly=True, samesite="strict", path="/")
+        remember(r)
         return r
 
     @app.get("/", dependencies=guarded)
-    def page() -> FileResponse:
-        return FileResponse(WEB / "index.html", media_type="text/html")
+    def page(request: Request) -> FileResponse:
+        r = FileResponse(WEB / "index.html", media_type="text/html")
+        if _ok(request.cookies.get(COOKIE)):  # a browser, not a script's bearer token
+            remember(r)
+        return r
 
     @app.get("/static/{path:path}", dependencies=guarded)
     def static(path: str) -> FileResponse:

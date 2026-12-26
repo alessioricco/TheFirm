@@ -227,3 +227,16 @@ def test_live_updates_end_when_the_browser_leaves(tmp_path) -> None:
 
     asyncio.run(asyncio.wait_for(app(scope, receive, send), timeout=3))
     assert sent == ["websocket.accept"]
+
+
+def test_a_browser_stays_logged_in_for_90_days_from_its_last_visit(env) -> None:
+    client, key, _ = env
+    r = client.get("/login", params={"token": key}, follow_redirects=False)
+    ninety = f"max-age={90 * 24 * 3600}"
+    assert ninety in r.headers["set-cookie"].lower()
+    renewed = client.get("/").headers["set-cookie"].lower()
+    assert ninety in renewed and "httponly" in renewed and "samesite=strict" in renewed
+    client.cookies.clear()
+    assert "set-cookie" not in client.get("/", headers=auth(key)).headers  # a script: no cookie
+    refused = client.get("/")
+    assert refused.status_code == 401 and "set-cookie" not in refused.headers

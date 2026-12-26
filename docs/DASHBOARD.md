@@ -70,8 +70,10 @@ changes only the demo folder. It is git-ignored; delete it when you're done
 - `firm dashboard url` prints a link that contains the token. Opening it
   stores the token in a browser cookie (HttpOnly, so page scripts can't read
   it; SameSite=Strict, so other sites can't send it) and opens the page.
-  You stay logged in until you clear the browser's cookies or the token
-  changes.
+  That browser stays logged in for 90 days, counted again from each time you
+  open the page, unless you clear its cookies or the token changes. The token
+  itself never changes by itself, so a saved link keeps working. On a computer
+  others use, clear the cookie when you're done: the page has the kill switch.
 - **Treat the link like a password**: open it in your own browser, don't
   paste it into chats, tickets or documents.
 - **New token** (for example if the link leaked): stop `serve`, delete
