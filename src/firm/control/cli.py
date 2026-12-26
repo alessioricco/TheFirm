@@ -752,13 +752,14 @@ def _cmd_paper_run(args: argparse.Namespace) -> int:
 
 def _cmd_dashboard_serve(args: argparse.Namespace) -> int:
     from firm.control.api import LOOPBACK, create_app
+    from firm.control.network import HomeNetworkOnly, local_name
     from firm.data.store import data_root
     from firm.verify.state import state_root
 
     if args.host not in LOOPBACK:
         print(
-            f"refusing to serve on {args.host}: loopback only for now (127.0.0.1); "
-            "reach it from another machine through an SSH tunnel or Tailscale",
+            f"refusing to serve on {args.host}: loopback only (127.0.0.1); "
+            "for other machines at home use --home-network, or an SSH tunnel",
             file=sys.stderr,
         )
         return EXIT_ERROR
@@ -769,6 +770,21 @@ def _cmd_dashboard_serve(args: argparse.Namespace) -> int:
         data_root=data_root(args.root),
         state_root=state_root(args.state_root),
     )
+    if args.home_network:
+        print(
+            f"dashboard on http://{local_name()}:{args.port} for the home network "
+            "(log in: `uv run firm dashboard url --home-network`)",
+            flush=True,
+        )
+        # IPv4 only: the machine's IPv6 addresses may be public
+        uvicorn.run(
+            HomeNetworkOnly(app),
+            host="0.0.0.0",
+            port=args.port,
+            log_level="warning",
+            proxy_headers=False,
+        )
+        return 0
     print(
         f"dashboard on http://{args.host}:{args.port}  (log in: `uv run firm dashboard url`)",
         flush=True,
@@ -779,10 +795,12 @@ def _cmd_dashboard_serve(args: argparse.Namespace) -> int:
 
 def _cmd_dashboard_url(args: argparse.Namespace) -> int:
     from firm.control.api import load_or_create_token
+    from firm.control.network import local_name
     from firm.verify.state import state_root
 
+    host = local_name() if args.home_network else "127.0.0.1"
     code = load_or_create_token(state_root(args.state_root))
-    print(f"http://127.0.0.1:{args.port}/login?token={code}")
+    print(f"http://{host}:{args.port}/login?token={code}")
     return 0
 
 
@@ -1269,11 +1287,16 @@ def build_parser() -> argparse.ArgumentParser:
     add_research_parser(sub)
     add_kill_parsers(sub)
 
-    dash = sub.add_parser(
-        "dashboard", help="the owner's web dashboard (loopback only)"
-    ).add_subparsers(dest="dashboard_cmd")
+    dash = sub.add_parser("dashboard", help="the owner's web dashboard").add_subparsers(
+        dest="dashboard_cmd"
+    )
     dserve = dash.add_parser("serve", help="serve the dashboard in the foreground (Ctrl-C stops)")
     dserve.add_argument("--host", default="127.0.0.1", help="loopback only (default 127.0.0.1)")
+    dserve.add_argument(
+        "--home-network",
+        action="store_true",
+        help="answer other machines at home (IPv4, private addresses only; login still needed)",
+    )
     dserve.add_argument("--port", type=int, default=_dashboard_port())
     dserve.add_argument("--config", default="config")
     dserve.add_argument("--root", help="data store (default $FIRM_DATA_ROOT or ./data)")
@@ -1282,6 +1305,9 @@ def build_parser() -> argparse.ArgumentParser:
     )
     dserve.set_defaults(func=_cmd_dashboard_serve)
     durl = dash.add_parser("url", help="print the one-click login URL (contains the token)")
+    durl.add_argument(
+        "--home-network", action="store_true", help="the link for other machines at home"
+    )
     durl.add_argument("--port", type=int, default=_dashboard_port())
     durl.add_argument("--state-root", help="state (default $FIRM_STATE_ROOT or ./state)")
     durl.set_defaults(func=_cmd_dashboard_url)

@@ -1191,7 +1191,7 @@ uv run firm research proposals context --outcomes
 The owner's web dashboard: the research floor (see and steer dossiers), the
 paper run (account, P&L, price chart with fills, feeds, risk), the ledger
 and this command reference, with live updates and panels you can arrange.
-Loopback only. Its only trading action is the owner's **kill switch** (and
+Loopback only, unless you serve it with `--home-network`. Its only trading action is the owner's **kill switch** (and
 its release), the same as `firm kill` / `firm resume`; it can't place, size
 or cancel an order or change risk limits. **How to turn it on,
 log in and use each view: [DASHBOARD.md](DASHBOARD.md).** To preview it on
@@ -1208,6 +1208,7 @@ Serves the dashboard in the foreground (Ctrl-C stops it).
 | Option | Meaning |
 | --- | --- |
 | `--host` | loopback only (default `127.0.0.1`); anything else is refused |
+| `--home-network` | answer other machines at home at `http://<host>.local:<port>`: IPv4, private addresses only, login still needed ([limits](DASHBOARD.md#8-from-another-machine)) |
 | `--port` | default `$FIRM_DASHBOARD_PORT` (in `.env`), else 8765 |
 | `--config` | config root (`research.yaml`) |
 | `--root` | data store (dossiers, instrument records) |
@@ -1215,6 +1216,7 @@ Serves the dashboard in the foreground (Ctrl-C stops it).
 
 ```bash
 uv run firm dashboard serve
+uv run firm dashboard serve --home-network
 ```
 
 API (all need the token): `GET /api/research`, `GET /api/research/<id>`,
@@ -1235,6 +1237,7 @@ your browser, don't paste it anywhere else.
 
 | Option | Meaning |
 | --- | --- |
+| `--home-network` | the link for other machines at home (`<host>.local`) |
 | `--port` | the port `serve` uses (default `$FIRM_DASHBOARD_PORT`, else 8765) |
 | `--state-root` | state (where the token is) |
 
