@@ -9,6 +9,7 @@ import pytest
 from firm.data.fetch import Fetcher
 from firm.data.store import iter_captures
 from firm.data.synthetic import binance_klines_payload, synthetic_bars
+from market_fakes import download_config
 
 SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "download_data.py"
 
@@ -44,13 +45,22 @@ def test_dry_run_prints_requests_and_writes_nothing(dl, tmp_path, capsys) -> Non
                 "2022-12-31",
                 "--dry-run",
                 "--root",
-                str(tmp_path),
+                str(tmp_path / "store"),
+                "--config",
+                str(download_config(tmp_path)),
             ]
         )
         == 0
     )
     assert capsys.readouterr().out.count("GET https://data-api.binance.vision") == 2
-    assert not any(tmp_path.iterdir())
+    assert not (tmp_path / "store").exists()
+
+
+def test_refuses_while_bars_come_from_the_warehouse(dl) -> None:
+    config = str(SCRIPT.parents[1] / "config")
+    args = ["--provider", "binance", "--symbol", "BTCUSDT", "--instrument", "BTC-USDT"]
+    with pytest.raises(ValueError, match="firm data import binance:BTCUSDT:1d"):
+        dl.main([*args, "--dry-run", "--config", config])
 
 
 def test_real_run_uses_the_fetcher(dl, tmp_path) -> None:
@@ -79,6 +89,8 @@ def test_real_run_uses_the_fetcher(dl, tmp_path) -> None:
                 "2017-08-17",
                 "--root",
                 str(tmp_path),
+                "--config",
+                str(download_config(tmp_path)),
             ],
             fetcher=f,
         )

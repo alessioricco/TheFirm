@@ -6,7 +6,7 @@ import { api } from "./api.js";
 import { h, icon, clear, fmt } from "./dom.js";
 import { openModal, confirmDialog, toast, field } from "./ui.js";
 
-const state = { series: [], providers: [], jobs: [], running: null, shown: null, poll: null };
+const state = { barsFrom: "download", series: [], providers: [], jobs: [], running: null, shown: null, poll: null };
 let els = null;
 
 export async function mountData() {
@@ -17,6 +17,8 @@ export async function mountData() {
     count: h("span", { class: "muted small" }),
     updateAll: h("button", { class: "btn btn-primary btn-sm", type: "button", onclick: () => updateDialog(null) },
       icon("refresh", 14), "Update all"),
+    fetch: h("button", { class: "btn btn-ghost btn-sm", type: "button", hidden: true, onclick: fetchDialog },
+      icon("plus", 14), "Download a series"),
     job: h("div", { class: "card job-card", hidden: true }),
   };
   clear(root).append(
@@ -24,7 +26,7 @@ export async function mountData() {
     h("div", { class: "card card-flat data-card" },
       h("div", { class: "toolbar" },
         els.updateAll,
-        h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: fetchDialog }, icon("plus", 14), "Download a series"),
+        els.fetch,
         h("span", { class: "spacer" }),
         els.count,
         h("button", { class: "btn btn-ghost btn-icon", type: "button", title: "Reload", "aria-label": "Reload",
@@ -42,7 +44,7 @@ export async function mountData() {
 export async function refreshData() {
   if (!els) return;
   const data = await api.get("/api/data");
-  Object.assign(state, { series: data.series, providers: data.providers, jobs: data.jobs, running: data.running });
+  Object.assign(state, { barsFrom: data.bars_from, series: data.series, providers: data.providers, jobs: data.jobs, running: data.running });
   if (data.running) watch(data.running);
   else if (!state.shown && data.jobs.length) showJob(data.jobs[0].job_id);
   render();
@@ -58,23 +60,26 @@ function sourceBadge(methods) {
 function render() {
   const s = state.series;
   const api_ = s.filter((x) => x.updatable);
-  const due = api_.filter((x) => x.requests > 0);
+  const warehouse = state.barsFrom === "warehouse";
+  const due = api_.filter((x) => x.reimport || x.requests > 0);
+  els.fetch.hidden = warehouse;
   clear(els.kpis).append(
     kpi("Series", fmt.int(s.length)),
-    kpi("Downloaded", fmt.int(api_.length)),
-    kpi("Need an update", fmt.int(due.length), due.length ? "kpi-warn" : "kpi-good"),
-    kpi("Download", state.running ? "running" : "idle", state.running ? "kpi-accent" : ""),
+    kpi(warehouse ? "From the warehouse" : "Downloaded", fmt.int(api_.length)),
+    ...(warehouse ? [] : [kpi("Need an update", fmt.int(due.length), due.length ? "kpi-warn" : "kpi-good")]),
+    kpi(warehouse ? "Import" : "Download", state.running ? "running" : "idle", state.running ? "kpi-accent" : ""),
   );
   els.count.textContent = `${fmt.int(s.length)} series`;
   els.updateAll.disabled = !!state.running || !api_.length;
   clear(els.tbody);
   if (!s.length) {
     els.tbody.append(h("tr", {}, h("td", { colspan: 9, class: "empty" },
-      "The store has no bar series yet. Use “Download a series” to fetch one.")));
+      warehouse ? "The store has no bar series yet. Import one with `firm data import`."
+        : "The store has no bar series yet. Use “Download a series” to fetch one.")));
     return;
   }
   for (const x of s) {
-    const canUpdate = x.updatable && x.requests > 0 && !state.running;
+    const canUpdate = x.updatable && (x.reimport || x.requests > 0) && !state.running;
     els.tbody.append(h("tr", {},
       h("td", { class: "mono nowrap" }, x.series),
       h("td", { class: "mono nowrap" }, x.instrument ? `${x.venue}:${x.instrument}` : h("span", { class: "muted" }, "no record")),
@@ -86,7 +91,7 @@ function render() {
       h("td", { class: "cell-reason small" }, x.plan),
       h("td", { class: "nowrap" }, x.updatable
         ? h("button", { class: "btn btn-ghost btn-xs", type: "button", disabled: canUpdate ? null : true,
-          title: canUpdate ? "Fetch the new bars of this series" : x.plan, onclick: () => updateDialog(x) },
+          title: canUpdate ? (x.reimport ? "Import this series again" : "Fetch the new bars of this series") : x.plan, onclick: () => updateDialog(x) },
           icon("refresh", 13), h("span", {}, "Update"))
         : null),
     ));
@@ -99,21 +104,23 @@ function kpi(label, value, cls = "") {
 
 // --------------------------------------------------------------- update
 async function updateDialog(one) {
-  const todo = one ? [one] : state.series.filter((x) => x.updatable && x.requests > 0);
-  if (!todo.length) return toast("Every downloaded series is up to date.");
+  const todo = one ? [one] : state.series.filter((x) => x.updatable && (x.reimport || x.requests > 0));
+  if (!todo.length) return toast("Every series is up to date.");
+  const warehouse = state.barsFrom === "warehouse";
   const requests = todo.reduce((n, x) => n + x.requests, 0);
   const ok = await confirmDialog({
-    title: one ? `Update ${one.series}` : "Update all downloaded series",
-    message: `${todo.length} series, about ${requests} request(s) to public market-data endpoints. ` +
+    title: one ? `Update ${one.series}` : "Update all series",
+    message: warehouse ? `${todo.length} series read again from the FinancialData warehouse (no download). ` +
+      "Each one that changed becomes a new dataset version; all others are left alone." : `${todo.length} series, about ${requests} request(s) to public market-data endpoints. ` +
       "Only the new bars are fetched (plus the last two again, to catch revisions); each series becomes a new dataset version. " +
       "Synthetic and imported series are left alone.",
-    confirm: "Download",
+    confirm: warehouse ? "Import" : "Download",
   });
   if (!ok) return;
   const body = one ? { provider: one.provider, symbol: one.symbol, tf: one.tf } : {};
   try {
     const job = await api.post("/api/data/update", body);
-    toast("Download started");
+    toast(warehouse ? "Import started" : "Download started");
     watch(job.job_id);
     await refreshData();
   } catch (err) {

@@ -96,6 +96,15 @@ class Imported:
     failed_checks: list[dict[str, Any]]
 
 
+def refuse_download(provider: str, symbol: str, tf: str, instrument: str) -> str:
+    """What to say when bars are asked from a venue but come from the warehouse."""
+    return (
+        "bars come from the FinancialData warehouse (config/data/source.yaml), nothing is "
+        f"downloaded: `firm data import {provider}:{symbol}:{tf} --instrument {instrument}`; "
+        "a series the warehouse doesn't have is a request to the owner"
+    )
+
+
 def _ns(column: pd.Series) -> list[int]:
     return column.dt.as_unit("ns").astype("int64").tolist()
 
@@ -121,6 +130,33 @@ def _payload(source: str, symbol: str, tf: str, series: WarehouseSeries) -> dict
         "bars": [list(row) for row in zip(*columns, strict=True)],
         "events": events,
     }
+
+
+def reimport(
+    root: Path,
+    warehouse: Warehouse,
+    *,
+    provider_symbol: str,
+    tf: str,
+    clock: Callable[[], datetime] = lambda: datetime.now(UTC),
+) -> Imported:
+    """Import an already imported series again, as its instrument record describes it."""
+    source, _, symbol = provider_symbol.partition(".")
+    for (venue, instrument), (_, rec) in latest_instruments(root).items():
+        if rec.provider_symbols.get(NAME) == provider_symbol:
+            return import_series(
+                root,
+                warehouse,
+                source=source,
+                symbol=symbol,
+                tf=tf,
+                instrument=instrument,
+                venue=venue,
+                asset_class=rec.asset_class,
+                quote=rec.quote,
+                clock=clock,
+            )
+    raise WarehouseError(f"no instrument record for {provider_symbol}: import it by hand once")
 
 
 def import_series(

@@ -198,6 +198,16 @@ like. Both `data-*/` and `state/` are git-ignored.
 
 ### Where it comes from
 
+One setting decides: `bars` in `config/data/source.yaml`.
+
+- **`warehouse`** (the default): bars are imported from the owner's
+  FinancialData warehouse with `firm data import`, and `firm data update`
+  imports them again. Nothing is downloaded; `firm data fetch` refuses.
+- **`download`**: for a clone without a warehouse. The rest of this section
+  is about it.
+
+Live paper trading reads its venue directly either way.
+
 `firm data fetch` downloads **public** market data, with no API keys, into
 your data store, and `firm data update` keeps it current. You run it yourself; tests never touch the
 network (a socket guard fails any test that tries).
@@ -584,6 +594,7 @@ Where everything is written:
 | `risk/default.yaml` | paper capital, firm-wide and per-market limits, kill switches |
 | `verify/default.yaml` | verifier thresholds |
 | `data/quality.yaml` | the implausible-bar rule |
+| `data/source.yaml` | where bars come from: the warehouse, or downloads |
 | `bus.yaml` | bus host (loopback), port, stream, retention, heartbeat and timeouts |
 | `notify.yaml` | alert throttle, retries, start/stop announcements |
 | `models.yaml` | model per role and the egress policy (cloud budget £0) |

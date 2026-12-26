@@ -58,7 +58,7 @@ def test_update_fetches_only_the_new_bars_with_an_overlap(tmp_path) -> None:
     m.now = START + 130 * DAY + timedelta(hours=1)
     m.urls.clear()
     (s,) = stored_series(tmp_path)
-    p = update_series(_fetcher(tmp_path, m), s, m.now)
+    p = update_series(_fetcher(tmp_path, m), s, m.now, "download")
     assert p.start == s.last_close - OVERLAP_BARS * DAY
     (url,) = m.urls
     assert int(parse_qs(urlparse(url).query)["startTime"][0]) == int(p.start.timestamp()) * 1000
@@ -77,7 +77,7 @@ def test_up_to_date_series_makes_no_request(tmp_path) -> None:
     _first(tmp_path, m)
     m.urls.clear()
     (s,) = stored_series(tmp_path)
-    p = update_series(_fetcher(tmp_path, m), s, m.now)  # bar 100 closes at day 101
+    p = update_series(_fetcher(tmp_path, m), s, m.now, "download")  # bar 100 closes at day 101
     assert p.start is None and "up to date" in p.note
     assert m.urls == []
 
@@ -99,7 +99,7 @@ def test_synthetic_and_legacy_series_are_never_updated(tmp_path) -> None:
         capture_method="legacy_import",
     )
     now = START + 1000 * DAY
-    plans = {s.key: plan_update(s, now) for s in stored_series(tmp_path)}
+    plans = {s.key: plan_update(s, now, "download") for s in stored_series(tmp_path)}
     assert set(plans) == {"kraken:XBTUSD:1d", "binance:ETHUSDT:1d"}
     for p in plans.values():
         assert p.start is None and p.requests == []
@@ -110,3 +110,13 @@ def _config():
     from pathlib import Path
 
     return Path(__file__).resolve().parents[2] / "config"
+
+
+def test_with_the_warehouse_a_downloaded_series_is_left_as_it_is(tmp_path) -> None:
+    m = Market(START + 100 * DAY)
+    _first(tmp_path, m)
+    m.urls.clear()
+    (s,) = stored_series(tmp_path)
+    p = update_series(_fetcher(tmp_path, m), s, START + 130 * DAY, "warehouse")
+    assert p.start is None and not p.requests and not p.reimport and "warehouse" in p.note
+    assert m.urls == []

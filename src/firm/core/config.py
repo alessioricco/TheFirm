@@ -360,6 +360,13 @@ class KnowledgeConfig(FirmModel):
         return by_class.get(asset_class, self.default_margin_seconds)  # type: ignore[call-overload,no-any-return]
 
 
+class BarSourceConfig(FirmModel):
+    """Where the store's bars come from (`config/data/source.yaml`)."""
+
+    source: Id
+    bars: Literal["warehouse", "download"]
+
+
 class RetentionConfig(FirmModel):
     """How long raw live trade captures are kept (`config/data/retention.yaml`)."""
 
@@ -623,6 +630,14 @@ def load_knowledge(root: Path) -> KnowledgeConfig:
     if cfg.knowledge != "default":
         raise ConfigError(f"{path}: knowledge {cfg.knowledge!r} must be 'default'")
     return cfg
+
+
+def load_bar_source(root: Path) -> Literal["warehouse", "download"]:
+    path = root / "data" / "source.yaml"
+    cfg = _validate(BarSourceConfig, path)
+    if cfg.source != "default":
+        raise ConfigError(f"{path}: source {cfg.source!r} must be 'default'")
+    return cfg.bars
 
 
 def load_retention(root: Path) -> RetentionConfig:

@@ -8,6 +8,13 @@ another machine (the DGX since 2026-12-21): run each `firm ...` below as
 `scripts/firm-remote ...` (outside the sandbox: it uses ssh). Without that
 file, run them locally as written.
 
+**Where bars come from.** If `config/data/source.yaml` says `bars: warehouse`
+(the default since 2026-12-26), nothing is downloaded: run
+`firm data import SOURCE:SYMBOL:TF --instrument I` instead (docs/COMMANDS.md,
+"firm data import"; no network) and report what it prints. If the warehouse
+doesn't have the series, tell the owner: only they add it there. Skip the steps
+below, except 5. Never change that setting yourself.
+
 Download a series into the git-ignored data store (docs/COMMANDS.md,
 "firm data fetch"). Request from the owner: `$ARGUMENTS`. Use
 `FIRM_DOTENV=0 .venv/bin/python -m firm.control.cli` for `firm`.

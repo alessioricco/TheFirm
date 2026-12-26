@@ -4,7 +4,8 @@
   the providers, and recent download jobs.
 - `POST /api/data/update`: bring the downloaded series up to date (all, or
   those matching provider / symbol / timeframe), as `firm data update`.
-- `POST /api/data/fetch`: download a new series, as `firm data fetch`.
+- `POST /api/data/fetch`: download a new series, as `firm data fetch` (refused
+  when bars come from the warehouse, config/data/source.yaml).
 - `GET /api/data/jobs/{id}`: a job's status and output lines.
 
 Downloads use the network (public market-data endpoints, no keys) and run
@@ -68,11 +69,12 @@ def add_data_routes(
     data_root: Path,
     record: Callable[[str, dict[str, Any]], None],
     fetcher_factory: Callable[[Path], Any] | None = None,
+    refresh_factory: Callable[[Path], Any] | None = None,
     background: bool = True,
     now: Callable[[], datetime] = lambda: datetime.now(UTC),
 ) -> DataJobs:
     """`record(command, payload)` logs the owner's command in the ledger."""
-    from firm.core.config import load_data_quality, load_knowledge
+    from firm.core.config import load_bar_source, load_data_quality, load_knowledge
     from firm.data import providers
     from firm.data.fetch import Fetcher
 
@@ -115,15 +117,18 @@ def add_data_routes(
 
         t = now()
         running = jobs.running()
+        source = load_bar_source(config_root)
         return {
-            "series": [series_view(s, t) for s in stored_series(data_root)],
+            "series": [series_view(s, t, source) for s in stored_series(data_root)],
             "providers": provider_info(),
+            "bars_from": source,
             "jobs": [j.view(with_lines=False) for j in jobs.recent()],
             "running": running.job_id if running else None,
         }
 
     @app.post("/api/data/update", dependencies=change)
     def update(body: UpdateBody) -> dict[str, Any]:
+        from firm.control.data_cli import refresher
         from firm.data.update import run_update, stored_series
 
         todo = stored_series(data_root, provider=body.provider, symbol=body.symbol, tf=body.tf)
@@ -140,6 +145,8 @@ def add_data_routes(
                 todo,
                 t,
                 quality(),
+                source_of_bars=load_bar_source(config_root),
+                refresh=refresh_factory(data_root) if refresh_factory else refresher(data_root),
                 knowledge=knowledge(),
                 out=job.log,
                 err=lambda m: job.log(m, "error"),
@@ -155,6 +162,11 @@ def add_data_routes(
     def fetch(body: FetchBody) -> dict[str, Any]:
         from firm.data.update import build_summary, fetch_series, stored_series
 
+        if load_bar_source(config_root) == "warehouse":
+            from firm.data.warehouse import refuse_download
+
+            why = refuse_download(body.provider, body.symbol, body.tf, body.instrument)
+            raise HTTPException(409, why)
         try:
             source = providers.get(body.provider)
             source.supports("bars", body.tf)

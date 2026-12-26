@@ -1,0 +1,9 @@
+# Where the data store's bars come from.
+#   warehouse: `firm data import` reads them from the owner's FinancialData
+#              warehouse; `firm data fetch` refuses, `firm data update` imports
+#              every warehouse series again. Nothing is downloaded.
+#   download:  `firm data fetch` / `update` download them from the public
+#              providers. For a clone without a warehouse.
+# Live paper trading is not affected: it reads its venue directly.
+source: default
+bars: warehouse

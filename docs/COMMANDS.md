@@ -41,7 +41,9 @@ This is how milestone 2's unattended run is done, using the hand-written
 example strategy `examples/strategies/ma_crossover.py` on Coinbase BTC-USD
 daily bars.
 
-**1. Download the bars and freeze a dataset version** (public data, no keys):
+**1. Download the bars and freeze a dataset version** (public data, no keys;
+with `bars: warehouse` in `config/data/source.yaml` run
+`firm data import coinbase:BTC-USD:1d --instrument BTC-USD` instead):
 
 ```bash
 uv run firm data fetch --provider coinbase --symbol BTC-USD \
@@ -183,6 +185,7 @@ network.
 | --- | --- |
 | `--root` | data store |
 | `--provider`, `--symbol`, `--tf` | only matching series |
+| `--config` | config root: where bars come from decides what an update would do |
 | `--json` | machine-readable output |
 
 ```bash
@@ -192,7 +195,9 @@ uv run firm data list --provider coinbase --json
 
 ### firm data fetch
 
-Downloads one series from a public provider (no keys), the first time or as
+Refused (exit 3, with the import command to run) while bars come from the
+warehouse: `bars: warehouse` in `config/data/source.yaml`, the default. In a
+clone without a warehouse set `bars: download` there. Then it downloads one series from a public provider (no keys), the first time or as
 a backfill, then normalises it into a new dataset version. Every response is
 stored exactly as received; downloading again never edits old captures.
 
@@ -261,7 +266,15 @@ uv run firm data import coinbase:BTC-USD:1d --instrument BTC-USD --no-build
 
 ### firm data update
 
-Brings every downloaded series up to date: for each `api` series it asks
+Brings every series up to date. Where from is `bars` in
+`config/data/source.yaml`:
+
+- `warehouse` (the default): every imported series is read from the
+  FinancialData warehouse again, without the network; one that changed becomes
+  a new dataset version. Series downloaded before the switch stay as they are.
+- `download`: described below; imported series are skipped.
+
+For each `api` series it asks
 only for the bars after the last stored close, re-reading the last two
 closed bars (a venue that changed one shows up as `revisions`). A series
 whose next bar hasn't closed yet makes no request. Synthetic and imported
@@ -275,6 +288,7 @@ keeps a gap (the dry run says so).
 | Option | Meaning |
 | --- | --- |
 | `--provider`, `--symbol`, `--tf` | only matching series |
+| `--warehouse` | warehouse folder (default `$FD_DATA_ROOT`, from `.env`) |
 | `--no-build` | don't build dataset versions |
 | `--config` | config root, for the data quality rule (default `config`) |
 | `--root` | data store |
@@ -1222,7 +1236,7 @@ Run with `uv run python scripts/<name>` (shell scripts directly).
 
 | Script | What it does |
 | --- | --- |
-| `download_data.py` | The original downloader; `firm data fetch` does the same and builds the dataset version. Public market data from a provider into the data store, with a sidecar per download. `--providers` lists them. Options: `--provider`, `--symbol` (as the provider spells it), `--instrument` (firm ID), `--venue`, `--asset-class crypto\|equity`, `--quote`, `--tf`, `--since`, `--until`, `--listed-at` (needed the first time), `--trades-pages N`, `--root`, `--dry-run`. |
+| `download_data.py` | The original downloader; `firm data fetch` does the same and builds the dataset version. Both refuse while bars come from the warehouse (`config/data/source.yaml`, read from `--config`). Public market data from a provider into the data store, with a sidecar per download. `--providers` lists them. Options: `--provider`, `--symbol` (as the provider spells it), `--instrument` (firm ID), `--venue`, `--asset-class crypto\|equity`, `--quote`, `--tf`, `--since`, `--until`, `--listed-at` (needed the first time), `--trades-pages N`, `--root`, `--dry-run`. |
 | `certo-mcp` | Starts Certo's MCP server for the firm on stdio (the research manager runs it; run by hand to check it starts): the model on the DGX, rooted in `<data root>/research/certo`. Settings in `private/certo-mcp.env` (from `certo-mcp.env.example`). See [CERTO.md](CERTO.md). Run directly: `scripts/certo-mcp`. |
 | `certo-host` | On the machine that runs Certo for a floor elsewhere (the DGX): the SSH key's forced command. Accepts only `serve` (the sandboxed Certo MCP server on stdio), `prepare <project>` and `fetch <project>` (the project's files as a tar). Set `FIRM_CERTO_SSH` on the floor's machine to use it. See [CERTO.md](CERTO.md) section 7. Run through SSH: `ssh certo-dgx prepare check`. |
 | `dashboard_demo.py` | Builds a demo for the dashboard from synthetic data only (a store, a real verification of the example strategy, a paper-run history with fills, dossiers in every stage). `--out DIR` (default `data-demo-dashboard`, git-ignored), `--force` to replace it. Prints the `firm dashboard serve` command for it. See [DASHBOARD.md](DASHBOARD.md#2-try-it-on-demo-data-first). |

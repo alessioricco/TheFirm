@@ -15,6 +15,10 @@
   request.
 - `build_series` normalises one series and freezes a dataset version of it.
 
+With `bars: warehouse` (config/data/source.yaml) nothing is downloaded:
+imported series are read from the warehouse again (`refresh`), and series the
+firm once downloaded stay as they are.
+
 Only API captures are updated: synthetic series are test data, and legacy
 imports have no source to ask. Network use is the caller's (`firm data
 fetch` / `update`, owner-run); tests pass a fake transport.
@@ -37,6 +41,7 @@ from firm.data.normalize import NormalizedFile, normalize_bars
 from firm.data.reference import latest_instruments
 from firm.data.store import Capture, iter_captures
 
+BarSource = Literal["warehouse", "download"]
 OVERLAP_BARS = 2  # closed bars re-read on every update (revision check)
 
 
@@ -176,10 +181,17 @@ class UpdatePlan:
     start: datetime | None  # first bar open to ask for (None: nothing to do)
     requests: list[providers.Request] = field(default_factory=list)
     note: str = ""
+    reimport: bool = False  # read again from the warehouse, no network
 
 
-def plan_update(series: Series, now: datetime) -> UpdatePlan:
-    """From OVERLAP_BARS before the last stored close up to `now`."""
+def plan_update(series: Series, now: datetime, source_of_bars: BarSource) -> UpdatePlan:
+    """Download from OVERLAP_BARS before the last stored close up to `now`, or,
+    when bars come from the warehouse, import a warehouse series again."""
+    if source_of_bars == "warehouse":
+        if series.methods == ("warehouse",):
+            return UpdatePlan(series, None, note="import again (warehouse)", reimport=True)
+        if series.methods == ("api",):
+            return UpdatePlan(series, None, note="not updated: bars come from the warehouse now")
     if not series.updatable:
         why = (
             "not updated: run `firm data import` again"
@@ -205,9 +217,11 @@ def plan_update(series: Series, now: datetime) -> UpdatePlan:
     return UpdatePlan(series, start, requests, note)
 
 
-def update_series(fetcher: Fetcher, series: Series, now: datetime) -> UpdatePlan:
-    """Run the plan: store each response as a capture. Returns the plan run."""
-    p = plan_update(series, now)
+def update_series(
+    fetcher: Fetcher, series: Series, now: datetime, source_of_bars: BarSource
+) -> UpdatePlan:
+    """Run a download plan: store each response as a capture. Returns the plan run."""
+    p = plan_update(series, now, source_of_bars)
     if p.start is not None:
         fetcher.bars(series.provider, series.symbol, series.tf, start=p.start, end=now)
     return p
@@ -288,9 +302,9 @@ def build_summary(
     return f"{manifest.dataset_version}  {rows} bars" + (f"  {' '.join(extra)}" if extra else "")
 
 
-def series_view(s: Series, now: datetime) -> dict[str, object]:
+def series_view(s: Series, now: datetime, source_of_bars: BarSource) -> dict[str, object]:
     """One series as JSON (the CLI's `--json` and the dashboard)."""
-    p = plan_update(s, now)
+    p = plan_update(s, now, source_of_bars)
     return {
         "series": s.key,
         "provider": s.provider,
@@ -304,7 +318,8 @@ def series_view(s: Series, now: datetime) -> dict[str, object]:
         "last_close": s.last_close.isoformat() if s.last_close else None,
         "last_captured_at": s.last_captured_at.isoformat() if s.last_captured_at else None,
         "age": age(s.last_close, now),
-        "updatable": s.updatable,
+        "updatable": p.reimport or (source_of_bars == "download" and s.updatable),
+        "reimport": p.reimport,
         "plan": p.note,
         "requests": len(p.requests),
     }
@@ -317,23 +332,34 @@ def run_update(
     now: datetime,
     quality: DataQualityConfig | None,
     *,
+    source_of_bars: BarSource,
+    refresh: Callable[[Series], bool] | None = None,
     knowledge: KnowledgeConfig | None = None,
     build: bool = True,
     out: Callable[[str], None] = print,
     err: Callable[[str], None] = print,
 ) -> int:
     """Update each series, then build its dataset version. A failed series is
-    reported and the rest carry on. Returns the number that failed."""
+    reported and the rest carry on. Returns the number that failed.
+
+    `refresh(series)` imports a warehouse series again and says whether it changed."""
     failed = 0
     for s in todo:
         try:
-            p = update_series(fetcher, s, now)
+            p = update_series(fetcher, s, now, source_of_bars)
+            changed = p.start is not None
+            note = p.note
+            if p.reimport:
+                if refresh is None:
+                    raise ValueError("no warehouse to import from")
+                changed = refresh(s)
+                note = "imported again" if changed else "unchanged in the warehouse"
         except (OSError, ValueError) as exc:  # network or provider error: next series
             failed += 1
             err(f"{s.key:<28} FAILED: {exc}")
             continue
-        out(f"{s.key:<28} {p.note}")
-        if p.start is None or not build:
+        out(f"{s.key:<28} {note}")
+        if not changed or not build:
             continue
         try:
             (fresh,) = stored_series(root, provider=s.provider, symbol=s.symbol, tf=s.tf)
