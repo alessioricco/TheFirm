@@ -301,6 +301,19 @@ Owner decisions 2026-11-16:
   research, the Mac is for development; the Linux box can also back up the
   DGX's stores and act as the heartbeat watchdog.
 
+## Data: the FinancialData warehouse (plan approved 2026-12-21)
+
+- [x] (2026-12-24) Step 4: `firm data import` (DECISIONS; installed by hand,
+      not as a locked extra).
+- [ ] After its merge: in the running checkout, add `FD_DATA_ROOT` to `.env`
+      (owner) and `uv pip install -e ../FinancialData`.
+- [ ] Step 5: parity report (every series the firm downloaded against the
+      warehouse, differences listed with causes; in `private/`).
+- [ ] Step 6: the switch, only after the owner approves the parity report:
+      `firm data fetch|update` stop downloading bars.
+- [ ] Split (and dividend) adjustment for share series, with milestone 6: until
+      then a series with a split inside its bars gets no dataset. Owner: agree?
+
 ## Data: incremental updates (owner request 2026-11-16)
 
 Downloading a series again should extend what we have, not start over.

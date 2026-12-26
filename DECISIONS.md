@@ -2081,3 +2081,26 @@ margin. Mixing margins in one dataset with a per-file rule: one verdict would
 hold two meanings of "known". Applying a margin to the firm's own downloads
 now: it would change the meaning of every existing dataset, and those
 downloads stop after the switch to the warehouse anyway.
+
+## 2026-12-24 — Importing from the FinancialData warehouse (plan step 4)
+
+**Context.** The firm is to take its bars from the owner's warehouse instead
+of downloading them (plan approved 2026-12-21).
+
+**Decision.** `firm data import` reads a series through `fdata.access` and
+stores it whole as one raw capture (method `warehouse`), so datasets, checksums
+and the verifier work as for any other source. An import is a snapshot: only
+the latest one is normalised, so a bar the warehouse corrected or dropped
+doesn't survive by being merged from an older import. `api` and `warehouse`
+are both real data (`REAL_CAPTURE_METHODS`). Prices are as traded and the firm
+has no split adjustment, so a series with a split inside its bars gets no
+dataset: it would be quarantined into gaps or read as a crash.
+
+**Changed from the plan.** No `warehouse` extra in `pyproject.toml`: an
+editable path dependency is written into `uv.lock`, and `uv sync --locked`
+then fails wherever FinancialData isn't checked out, CI included (tried).
+`fdata` is installed by hand (`uv pip install -e ../FinancialData`), so its
+version and its `exchange-calendars` dependency are not locked here.
+
+**Rejected.** Reading the warehouse's Parquet files directly (its layout may
+change); adjusting for splits now (milestone 6, a verification change).

@@ -171,6 +171,18 @@ Gotchas:
   all-`api` series), `build_series` (normalise + freeze one series),
   `gaps` (missing bars on a fixed grid). CLI: `control/data_cli.py`
   (`firm data list|fetch|update`; `_fetcher`/`_now` are the test seams).
+- `warehouse.py` (2026-12-24): `import_series` reads one series of the
+  FinancialData warehouse (`FdataWarehouse`, through `fdata.access`; `fdata`
+  is imported lazily and installed by hand, see COMMANDS) and writes it as one
+  capture: provider `financialdata`, symbol `<source>.<symbol>`, method
+  `warehouse`, with provenance, status and failed checks in its sidecar. Tests
+  use a `Warehouse` fake (`tests/warehouse_fakes.py`). Gotchas: the provider
+  is a `snapshot` (only the latest capture is normalised) and not
+  `downloadable`; alignment is the source's (`alignment_of`); `check_usable`
+  refuses a split inside the bars; corporate actions stay in the capture,
+  nothing consumes them yet.
+- "Real data" is `store.REAL_CAPTURE_METHODS` (`api`, `warehouse`): the
+  deployment gate, the promotion gate and the research floor all use it.
 - `compact.py` (2026-12-21): `compress_captures(root, kind=, provider=,
   dry_run=)` stores older captures zstd-compressed (pyarrow's codec, level
   10, deterministic): payload checked, `.zst` written once and read back,

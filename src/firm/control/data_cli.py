@@ -155,6 +155,44 @@ def _cmd_update(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_import(args: argparse.Namespace) -> int:
+    from firm.data.store import data_root
+    from firm.data.update import stored_series
+    from firm.data.warehouse import import_series, open_warehouse
+
+    parts = args.series.split(":")
+    if len(parts) != 3 or not all(parts):
+        print(f"error: expected SOURCE:SYMBOL:TF, got {args.series!r}", file=sys.stderr)
+        return EXIT_ERROR
+    source, symbol, tf = parts
+    root = data_root(args.root)
+    done = import_series(
+        root,
+        open_warehouse(args.warehouse),
+        source=source,
+        symbol=symbol,
+        tf=tf,
+        instrument=args.instrument,
+        venue=args.venue,
+        asset_class=args.asset_class,
+        quote=args.quote,
+        listed_at=_day(args.listed_at),
+        clock=_now,
+    )
+    what = "stored" if done.new else "unchanged since the last import, nothing stored"
+    print(f"{done.key}: {done.rows} bars {what}")
+    if done.last_status not in (None, "ok"):
+        print(f"  warehouse: last sync {done.last_status}")
+    for f in done.failed_checks:
+        print(f"  warehouse check: {f.get('check')} ({f.get('severity')}) {f.get('message', '')}")
+    if not args.no_build:
+        (series,) = stored_series(
+            root, provider="financialdata", symbol=done.provider_symbol, tf=tf
+        )
+        print(f"  dataset {_build(root, series, args.config)}")
+    return 0
+
+
 def _cmd_compress(args: argparse.Namespace) -> int:
     from firm.data.compact import compress_captures
     from firm.data.store import data_root
@@ -207,10 +245,14 @@ def _cmd_purge(args: argparse.Namespace) -> int:
     return 0
 
 
-def add_data_store_parsers(data: Any) -> None:
-    """Add `list`, `fetch`, `update`, `compress-captures` under `firm data`."""
+def _downloadable() -> list[str]:
     from firm.data import providers
 
+    return [n for n in providers.available() if providers.get(n).downloadable]
+
+
+def add_data_store_parsers(data: Any) -> None:
+    """Add `list`, `fetch`, `update`, `compress-captures` under `firm data`."""
     cc = data.add_parser(
         "compress-captures",
         help="store raw captures zstd-compressed, losslessly (checked one by one)",
@@ -238,8 +280,25 @@ def add_data_store_parsers(data: Any) -> None:
     lst.add_argument("--json", action="store_true", help="machine-readable output")
     lst.set_defaults(func=_cmd_list)
 
+    im = data.add_parser(
+        "import", help="a series from the FinancialData warehouse (read-only, no network)"
+    )
+    im.add_argument("series", metavar="SOURCE:SYMBOL:TF", help="e.g. binance:BTCUSDT:1h")
+    im.add_argument(
+        "--instrument", required=True, help="firm ID: BTC-USD (crypto), NVDA.XNAS (shares)"
+    )
+    im.add_argument("--venue", help="where it trades (default: the source; shares: e.g. xnas)")
+    im.add_argument("--asset-class", choices=["crypto", "equity"], default="crypto")
+    im.add_argument("--quote", help="quote currency for shares (e.g. USD)")
+    im.add_argument("--listed-at", help="listing date YYYY-MM-DD (default: the first bar)")
+    im.add_argument("--warehouse", help="warehouse root (default $FD_DATA_ROOT)")
+    im.add_argument("--no-build", action="store_true", help="don't build a dataset version")
+    im.add_argument("--config", default="config", help="config root (data quality, knowledge)")
+    im.add_argument("--root", help="data store (default $FIRM_DATA_ROOT or ./data)")
+    im.set_defaults(func=_cmd_import)
+
     fe = data.add_parser("fetch", help="download a series (first time, or a backfill) - network")
-    fe.add_argument("--provider", required=True, help=f"one of: {', '.join(providers.available())}")
+    fe.add_argument("--provider", required=True, help=f"one of: {', '.join(_downloadable())}")
     fe.add_argument(
         "--symbol", required=True, help="as the provider spells it: BTCUSDT, BTC-USD, NVDA"
     )

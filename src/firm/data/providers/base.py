@@ -136,10 +136,24 @@ class Provider(ABC):
     week_start: ClassVar[Literal["monday", "thursday"] | None] = None
     licence: ClassVar[str]
     history_note: ClassVar[str] = ""
+    downloadable: ClassVar[bool] = True  # False: captures come from an import, no requests
+    snapshot: ClassVar[bool] = False  # True: a capture is the whole series; the latest replaces
 
     def alignment(self, tf: str) -> str:
         """How this source's `tf` bars are aligned (see firm.core.timeframes)."""
         return alignment_for(tf, day_boundary=self.day_boundary, week_start=self.week_start)
+
+    def alignment_of(self, symbol: str, tf: str) -> str:
+        """`alignment` for one provider symbol (they can differ for an import)."""
+        return self.alignment(tf)
+
+    def check_usable(self, payload: bytes) -> None:
+        """Raise when no dataset may be built from this series (default: never)."""
+        del payload
+
+    def series_note(self, payload: bytes) -> str | None:
+        """What a reader of a dataset of this series should know."""
+        return None
 
     def supports(self, kind: Kind, tf: str | None = None) -> None:
         if kind not in self.kinds:

@@ -72,7 +72,11 @@ def _span(caps: list[Capture], provider: str, tf: str) -> tuple[datetime | None,
     first: int | None = None
     last: int | None = None
     for cap in caps:
-        if cap.meta.captured_at is None or cap.meta.capture_method not in ("api", "synthetic"):
+        if cap.meta.captured_at is None or cap.meta.capture_method not in (
+            "api",
+            "synthetic",
+            "warehouse",
+        ):
             continue  # legacy imports: not in the provider's format, closed bars unknown
         try:
             rows = source.parse_bars(cap.read(), tf=tf, captured_at=cap.meta.captured_at)
@@ -178,7 +182,9 @@ def plan_update(series: Series, now: datetime) -> UpdatePlan:
     """From OVERLAP_BARS before the last stored close up to `now`."""
     if not series.updatable:
         why = (
-            f"not updated: {'/'.join(series.methods)} captures"
+            "not updated: run `firm data import` again"
+            if series.methods == ("warehouse",)
+            else f"not updated: {'/'.join(series.methods)} captures"
             if series.methods != ("api",)
             else f"not updated: unknown provider {series.provider!r}"
         )
