@@ -59,7 +59,7 @@ def test_the_repo_config_keeps_the_firms_own_downloads_at_zero() -> None:
 
 
 def test_normaliser_version_4_records_the_rule_and_the_margin(tmp_path: Path) -> None:
-    assert NORMALIZER_VERSION == "4"
+    assert NORMALIZER_VERSION == "5"
     files = _kraken(tmp_path, margin=60)
     assert {(f.knowledge_rule, f.margin_s) for f in files} == {("default-v1", 60)}
     rows = _known(tmp_path, files)

@@ -16,6 +16,7 @@ import pytest
 from firm.core.config import load_data_quality, load_knowledge
 from firm.data.dataset import capture_methods, open_dataset
 from firm.data.providers import ProviderError
+from firm.data.reference import latest_instruments
 from firm.data.store import REAL_CAPTURE_METHODS, iter_captures
 from firm.data.update import build_series, stored_series
 from firm.data.warehouse import (
@@ -218,3 +219,38 @@ def test_the_command_imports_and_builds(tmp_path, monkeypatch, capsys) -> None:
     assert "30 bars stored" in out and "dataset ds-" in out and "margin=60s" in out
     assert main(args) == 0
     assert "nothing stored" in capsys.readouterr().out
+
+
+def _untraded(frame, *rows: int):
+    frame = frame.copy()
+    for i in rows:
+        frame.loc[i, ["open", "high", "low", "close"]] = 100.0
+        frame.loc[i, "volume"] = 0.0
+    return frame
+
+
+def test_crypto_bars_without_trades_become_gaps_and_are_counted(tmp_path) -> None:
+    wh = FakeWarehouse()
+    wh.put(KEY, _untraded(bars(30), 0, 1, 12))
+    done = _import(tmp_path, wh)
+    assert done.rows == 30  # the capture keeps what the warehouse sent
+    manifest, files = _build(tmp_path)
+    assert sum(f.rows for f in files) == 27 and sum(f.no_trade for f in files) == 3
+    ds = open_dataset(tmp_path, manifest.dataset_version)
+    got = set(ds.bars("binance", "BTC-USDT", "1d", as_of=NOW)["open_time"])
+    assert START + 12 * DAY not in got and START + 13 * DAY in got
+    # filler from before the first trade is not the listing date
+    ((_, rec),) = latest_instruments(tmp_path).values()
+    assert rec.listed_at == START + 2 * DAY
+
+
+def test_share_bars_without_volume_are_kept(tmp_path) -> None:
+    key = ("yahoo", "XYZ", "1d")
+    wh = FakeWarehouse()
+    wh.put(key, _untraded(bars(30), 12))
+    _import(
+        tmp_path, wh, key, instrument="XYZ.XNAS", venue="xnas", asset_class="equity", quote="USD"
+    )
+    _, files = _build(tmp_path)
+    assert sum(f.rows for f in files) == 30 and all(f.no_trade == 0 for f in files)
+    assert all("no_trade" not in f.model_dump() for f in files)  # older manifests: same bytes

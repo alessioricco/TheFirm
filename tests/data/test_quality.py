@@ -99,3 +99,45 @@ def test_the_normaliser_quarantines_and_the_manifest_lists_it(tmp_path: Path) ->
     assert df["open"].min() > 1  # left out as a gap, nothing invented
     manifest = json.loads((tmp_path / "datasets" / f"{version}.json").read_text())
     assert any(f["quarantined"] for f in manifest["files"])
+
+
+VOLUME = DataQualityConfig(
+    quality="default",
+    rule_version=2,
+    max_price_ratio=3.0,
+    max_volume_ratio=100.0,
+    volume_lookback_bars=5,
+)
+
+
+def _with_volumes(*volumes: float) -> list[dict]:
+    return [bar(i, 100, 101, 99, 100) | {"volume": v} for i, v in enumerate(volumes)]
+
+
+def test_the_repo_rule_checks_volume_and_drops_bars_without_trades() -> None:
+    rule = load_data_quality(REPO / "config")
+    assert rule.max_volume_ratio is not None and rule.drop_no_trade_bars
+    assert rule.rule_id == "default-v2-ratio3-vol100x30-traded"
+    assert RULE.rule_id == "default-v1-ratio3"  # the old rule keeps its name
+
+
+def test_an_impossible_volume_is_caught_and_a_real_spike_is_not() -> None:
+    # a 40x spike is real; 400x the highest recent volume is a corrupt candle
+    bars = _with_volumes(10, 12, 9, 11, 10, 480, 10, 10, 200_000, 11)
+    (q,) = implausible_bars(bars, VOLUME)
+    assert q.open_time_ns == 8 and "volume 200000" in q.reason
+
+
+def test_the_volume_check_uses_only_enough_accepted_past_bars() -> None:
+    assert not implausible_bars(_with_volumes(1, 1, 1, 1, 1000), VOLUME)  # only 4 before it
+    # a quarantined bar is no reference: the second corrupt volume is caught too
+    bars = _with_volumes(1, 1, 1, 1, 1, 1000, 1000, 1)
+    assert [q.open_time_ns for q in implausible_bars(bars, VOLUME)] == [5, 6]
+    # what comes later never changes what was decided before
+    for n in range(1, len(bars) + 1):
+        found = [q.open_time_ns for q in implausible_bars(bars[:n], VOLUME)]
+        assert found == [t for t in (5, 6) if t < n]
+
+
+def test_bars_without_volume_data_are_not_judged_on_volume() -> None:
+    assert not implausible_bars([bar(i, 100, 101, 99, 100) for i in range(9)], VOLUME)
