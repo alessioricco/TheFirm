@@ -107,7 +107,10 @@ journalctl --user -u firm-data-retention -n 20
 an hour after the FinancialData warehouse's own sync: each imported series that
 changed becomes a new dataset version (`config/data/source.yaml`; nothing is
 downloaded with `bars: warehouse`). A series that fails is listed and the unit
-ends as failed; running it again is safe. A run missed while the machine was
+ends as failed; running it again is safe. A failed run starts
+`firm-alert@firm-data-update.service`, which tells the owner on Telegram
+(`firm notify unit-failed`) and tries again every 5 minutes for about an hour if
+the message can't be delivered. A run missed while the machine was
 off happens at the next boot.
 
 ```bash

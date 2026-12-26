@@ -863,13 +863,14 @@ def _cmd_notify_chat_id(args: argparse.Namespace) -> int:
     return 0
 
 
-def _cmd_notify_test(args: argparse.Namespace) -> int:
+def _alert_owner(args: argparse.Namespace, prefix: str, text: str) -> int:
+    """Send one urgent alert now, record it in the ledger, print how it went."""
     import asyncio
     import os
     import uuid
 
     from firm.core.config import load_notify
-    from firm.core.domain import Notification, NotificationLevel
+    from firm.core.domain import LedgerEventType, Notification, NotificationLevel
     from firm.ledger.sink import LedgerSink
     from firm.notify.alerts import Outbox
     from firm.notify.telegram import telegram_from_env
@@ -878,24 +879,54 @@ def _cmd_notify_test(args: argparse.Namespace) -> int:
     if notifier is None:
         print(f"notifications are off: {why}", file=sys.stderr)
         return 2
-    sink = LedgerSink(_ledger(args))
-    outbox = Outbox(notifier, sink, load_notify(Path(args.config)))
+    results: list[dict[str, Any]] = []
+
+    class Recorded(LedgerSink):
+        def emit(
+            self,
+            event_type: LedgerEventType,
+            reason: str,
+            payload: dict[str, Any],
+            *,
+            event_id: str | None = None,
+        ) -> None:
+            results.append(payload)
+            super().emit(event_type, reason, payload, event_id=event_id)
+
+    outbox = Outbox(notifier, Recorded(_ledger(args)), load_notify(Path(args.config)))
     outbox.put(
         Notification(
-            notification_id=f"n-test-{uuid.uuid4().hex[:12]}",
+            notification_id=f"n-{prefix}-{uuid.uuid4().hex[:12]}",
             level=NotificationLevel.URGENT,
-            text="test alert from the firm: if you can read this, urgent alerts reach you",
+            text=text,
             created_at=datetime.now(UTC),
         )
     )
     asyncio.run(outbox.drain())
-    last = _ledger(args).head()
-    payload = last.payload if last else {}
+    payload = results[-1] if results else {"error": "timed out"}
     if payload.get("delivered"):
         print(f"delivered in {payload['latency_seconds']}s (recorded in the ledger)")
         return 0
     print(f"NOT delivered: {payload.get('error')}", file=sys.stderr)
     return 1
+
+
+def _cmd_notify_test(args: argparse.Namespace) -> int:
+    text = "test alert from the firm: if you can read this, urgent alerts reach you"
+    return _alert_owner(args, "test", text)
+
+
+def _cmd_notify_unit_failed(args: argparse.Namespace) -> int:
+    import re
+
+    if not re.fullmatch(r"[A-Za-z0-9@_.-]{1,80}", args.unit):
+        print(f"error: not a unit name: {args.unit!r}", file=sys.stderr)
+        return EXIT_ERROR
+    text = (
+        f"{args.unit} failed on the firm's machine. "
+        f"What happened: journalctl --user -u {args.unit} -n 30"
+    )
+    return _alert_owner(args, "unit", text)
 
 
 def _cmd_bus_up(args: argparse.Namespace) -> int:
@@ -1199,6 +1230,11 @@ def build_parser() -> argparse.ArgumentParser:
     ntest.add_argument("--config", default="config")
     ntest.add_argument("--state-root", help="ledger (default $FIRM_STATE_ROOT or ./state)")
     ntest.set_defaults(func=_cmd_notify_test)
+    nunit = nt.add_parser("unit-failed", help="tell the owner a systemd unit failed")
+    nunit.add_argument("unit", metavar="UNIT", help="e.g. firm-data-update")
+    nunit.add_argument("--config", default="config")
+    nunit.add_argument("--state-root", help="ledger (default $FIRM_STATE_ROOT or ./state)")
+    nunit.set_defaults(func=_cmd_notify_unit_failed)
 
     bs = sub.add_parser("bus", help="the message bus between desks (NATS)").add_subparsers(
         dest="bus_cmd"

@@ -105,3 +105,18 @@ def test_the_installer_writes_every_unit() -> None:
     script = (REPO / "scripts" / "install_paper_service.sh").read_text()
     for unit in (REPO / "deploy" / "systemd").iterdir():
         assert unit.name in script.split("daemon-reload")[0], unit.name
+
+
+def test_a_failed_update_alerts_the_owner() -> None:
+    update = (REPO / "deploy" / "systemd" / "firm-data-update.service").read_text()
+    assert "OnFailure=firm-alert@%N.service" in update.split("[Service]")[0]
+    alert = (REPO / "deploy" / "systemd" / "firm-alert@.service").read_text()
+    (start,) = [ln for ln in alert.splitlines() if ln.startswith("ExecStart=")]
+    argv = shlex.split(start.split("/.venv/bin/firm ", 1)[1].replace("%i", "firm-data-update"))
+    args = build_parser().parse_args(argv)
+    assert (args.command, args.notify_cmd, args.unit) == (
+        "notify",
+        "unit-failed",
+        "firm-data-update",
+    )
+    assert "OnFailure" not in alert.replace("`OnFailure=", "")  # an alert never alerts on itself
