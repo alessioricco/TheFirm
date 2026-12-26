@@ -119,6 +119,18 @@ systemctl --user list-timers firm-data-update.timer
 journalctl --user -u firm-data-update -n 20
 ```
 
+**The warehouse's own sync.** If it fails, `firm data update` still succeeds and
+finds nothing new. To hear about that too:
+
+```bash
+scripts/alert_on_failure.sh fdata-sync      # adds one drop-in; FinancialData's files aren't touched
+```
+
+One failed series is enough for an alert, also one the firm doesn't use. After
+fixing the cause, run both again: `systemctl --user start fdata-sync`, then
+`systemctl --user start firm-data-update`. A sync that never starts (its timer
+switched off) doesn't fail, so it raises no alert.
+
 ## 4d. The dashboard on the home network
 
 `firm-dashboard.service` serves the dashboard to the machines at home at
