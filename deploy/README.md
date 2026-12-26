@@ -46,8 +46,9 @@ github.com/nats-io/nats-server/releases, on the `PATH`. Check with
 `nats-server --version`. `firm paper run` talks through the bus by default
 and refuses to start without it. The installer also writes
 `firm-bus.service` (`firm bus up`); the paper unit wants it and starts after
-it. nats-server must be on the user manager's PATH
-(`systemctl --user show-environment`), e.g. in `~/.local/bin`.
+it. `firm-bus.service` sets its own `PATH`: put nats-server in `~/.local/bin`
+or a system folder such as `/usr/local/bin`. (At boot, before anyone logs in,
+the user manager's own `PATH` does not include `~/.local/bin`.)
 
 
 ```bash

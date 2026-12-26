@@ -1,8 +1,7 @@
 # The firm's message bus (`firm bus up`: a local nats-server with one login per
 # desk), supervised by the systemd user manager. Installed by
 # scripts/install_paper_service.sh, which fills in @REPO@; see
-# deploy/README.md. nats-server must be on the user manager's PATH
-# (`systemctl --user show-environment`), e.g. in ~/.local/bin.
+# deploy/README.md. nats-server must be in one of the PATH folders below.
 
 [Unit]
 Description=The firm: message bus
@@ -13,6 +12,9 @@ StartLimitIntervalSec=0
 Type=exec
 WorkingDirectory=@REPO@
 Environment=PYTHONUNBUFFERED=1
+# At boot the user manager's PATH lacks ~/.local/bin until someone logs in, so
+# without this line the bus can't find nats-server after an unattended reboot.
+Environment=PATH=%h/.local/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 # The checkout's own environment (`uv sync` first), not `uv run`: a snap uv
 # can't start under NoNewPrivileges, and nothing needs resolving at runtime.
 ExecStart=@REPO@/.venv/bin/firm bus up

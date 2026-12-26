@@ -52,6 +52,16 @@ def test_the_bus_unit_runs_firm_bus_up_and_the_paper_unit_waits_for_it() -> None
     assert "Wants=firm-bus.service" in paper and "After=firm-bus.service" in paper
 
 
+def test_the_bus_unit_finds_nats_server_before_anyone_logs_in() -> None:
+    """At boot the user manager's PATH has no ~/.local/bin (found on the DGX, 2026-12-26)."""
+    bus = (REPO / "deploy" / "systemd" / "firm-bus.service").read_text()
+    path = re.search(r"^Environment=PATH=(.*)$", bus, re.M)
+    assert path is not None
+    folders = path.group(1).split(":")
+    assert folders[0] == "%h/.local/bin"
+    assert {"/usr/local/bin", "/usr/bin", "/bin"} <= set(folders)
+
+
 def test_the_example_never_sets_empty_telegram_values() -> None:
     """An empty value in the settings file wins over .env (it is 'set'): alerts off."""
     for line in CONF.splitlines():
