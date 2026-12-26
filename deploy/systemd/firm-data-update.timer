@@ -1,0 +1,12 @@
+# Daily at 06:30 London time (owner, 2026-12-26), an hour after the warehouse's
+# own sync at 05:30 (see firm-data-update.service).
+
+[Unit]
+Description=The firm: daily update of the bar series
+
+[Timer]
+OnCalendar=*-*-* 06:30:00 Europe/London
+Persistent=true
+
+[Install]
+WantedBy=timers.target

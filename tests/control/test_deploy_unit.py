@@ -88,3 +88,20 @@ def test_the_retention_timer_purges_then_compresses_daily() -> None:
         assert args.command == "data"
     timer = (REPO / "deploy" / "systemd" / "firm-data-retention.timer").read_text()
     assert "OnCalendar=*-*-* 01:30:00 UTC" in timer and "Persistent=true" in timer
+
+
+def test_the_update_timer_runs_after_the_warehouse_sync() -> None:
+    service = (REPO / "deploy" / "systemd" / "firm-data-update.service").read_text()
+    (start,) = [ln for ln in service.splitlines() if ln.startswith("ExecStart=")]
+    assert start == "ExecStart=@REPO@/.venv/bin/firm data update"
+    args = build_parser().parse_args(shlex.split(start.split("/.venv/bin/firm ", 1)[1]))
+    assert (args.command, args.dry_run, args.no_build) == ("data", False, False)
+    assert "Type=oneshot" in service and "After=fdata-sync.service" in service
+    timer = (REPO / "deploy" / "systemd" / "firm-data-update.timer").read_text()
+    assert "OnCalendar=*-*-* 06:30:00 Europe/London" in timer and "Persistent=true" in timer
+
+
+def test_the_installer_writes_every_unit() -> None:
+    script = (REPO / "scripts" / "install_paper_service.sh").read_text()
+    for unit in (REPO / "deploy" / "systemd").iterdir():
+        assert unit.name in script.split("daemon-reload")[0], unit.name

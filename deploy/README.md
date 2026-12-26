@@ -101,6 +101,21 @@ systemctl --user list-timers firm-data-retention.timer
 journalctl --user -u firm-data-retention -n 20
 ```
 
+## 4c. Daily update of the bars
+
+`firm-data-update.timer` runs `firm data update` daily at 06:30 London time,
+an hour after the FinancialData warehouse's own sync: each imported series that
+changed becomes a new dataset version (`config/data/source.yaml`; nothing is
+downloaded with `bars: warehouse`). A series that fails is listed and the unit
+ends as failed; running it again is safe. A run missed while the machine was
+off happens at the next boot.
+
+```bash
+systemctl --user enable --now firm-data-update.timer
+systemctl --user list-timers firm-data-update.timer
+journalctl --user -u firm-data-update -n 20
+```
+
 ## 5. Stop and check
 
 ```bash

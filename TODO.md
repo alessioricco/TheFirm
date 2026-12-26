@@ -311,9 +311,8 @@ Owner decisions 2026-11-16:
       warehouse, differences listed with causes; in `private/`).
 - [x] (2026-12-26, owner approved) Step 6: the switch: `bars: warehouse` in
       `config/data/source.yaml`; quality rule 2 (DECISIONS).
-- [ ] Owner: add `binance:BTCUSDT:4h` to FinancialData's datasets.csv, before the
-      switch is merged. Then import each series the firm uses once
-      (`firm data import`); `firm data update` keeps them current.
+- [x] (2026-12-26) Binance 4h added to the warehouse by the owner; the series the
+      firm uses imported; `firm-data-update.timer` updates them daily at 06:30.
 - [ ] Split (and dividend) adjustment for share series, with milestone 6: until
       then a series with a split inside its bars gets no dataset. Owner: agree?
 
