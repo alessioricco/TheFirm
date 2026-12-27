@@ -2170,3 +2170,16 @@ SSH tunnel stays for anyone who wants encryption.
 
 **Rejected.** No login, as on a site that only shows data; a reverse proxy
 (another service to run, for no added safety here).
+
+## 2026-12-27 — macOS is no longer supported
+
+**Decision (owner, 2026-12-27).** The firm runs on the DGX and development
+happens there too, so CI tests Linux arm64 only and the docs give Linux
+instructions. The macOS jobs were not required for a merge and often waited
+unstarted.
+
+The macOS sandbox code (`sandbox-exec`) and its tests stay: removing them
+touches the isolation of agent-written code and gains little. They no longer
+run in CI, so treat them as untested. The live probe of Certo's sandbox
+(`test_inside_the_sandbox` in `tests/sandbox/test_certo_sandbox.py`) runs only
+on macOS, so CI no longer runs it; the tests of its rules still run.

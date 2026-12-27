@@ -91,10 +91,6 @@ run. Push a branch or open a PR first, let `ci` run once, then:
      - `test (ubuntu-24.04-arm, py3.12)`
      - `test (ubuntu-24.04-arm, py3.14)`
      - `secret scan (full history)`
-
-     The macOS jobs run too but are **not required**: GitHub's macOS arm64
-     capacity often leaves them queued for 15 minutes and then cancelled
-     unstarted, which would block every merge.
    - Optional: **Require a pull request before merging** (with 0 required
      approvals if you work alone: it still forces CI to run on the branch).
 5. **Create**.

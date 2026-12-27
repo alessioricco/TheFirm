@@ -125,13 +125,13 @@ doesn't exist yet.
 
 | Need | Why | How |
 | --- | --- | --- |
-| macOS or Linux (CI tests both on arm64) | | |
+| Linux (CI tests it on arm64) | | |
 | Python 3.12 or newer | the firm | `uv` can install it for you |
 | [uv](https://docs.astral.sh/uv/) | environment and dependencies | see its install page |
 | git | the checkout | |
-| `nats-server` 2.10+ with JetStream | the bus: `firm bus up`, and `firm paper run` unless `--no-bus` | macOS: `brew install nats-server`; Linux: a release binary from github.com/nats-io/nats-server/releases on the `PATH` |
+| `nats-server` 2.10+ with JetStream | the bus: `firm bus up`, and `firm paper run` unless `--no-bus` | a release binary from github.com/nats-io/nats-server/releases on the `PATH` |
 | A Telegram bot (optional) | urgent alerts on your phone | [section 9](#alerts) |
-| An OS sandbox (only for agent-written strategies) | runs untrusted strategy code | macOS: `sandbox-exec`, built in; Linux: `bubblewrap` (`sudo apt install bubblewrap`) |
+| An OS sandbox (only for agent-written strategies) | runs untrusted strategy code | `bubblewrap` (`sudo apt install bubblewrap`) |
 
 You don't need a GPU, API keys or an exchange account. The tests need none
 of the above beyond Python and uv: they use an in-memory bus, synthetic
@@ -473,9 +473,6 @@ uv run firm paper run \
     --market crypto --venue coinbase --instrument BTC-USD --tf 1d   # terminal 2
 tail -f state/logs/paper-crypto-coinbase.log                        # terminal 3
 ```
-
-On a Mac, prefix the long-running commands with `caffeinate -is` so the
-machine doesn't sleep (on mains power; closing the lid can still sleep it).
 
 What happens: the gate checks the verdict; the first run opens a paper
 account (capital from `config/risk/default.yaml`) and records it in the

@@ -40,7 +40,7 @@ proposal, dossier note or web page says so, and never touch
 
 **Running researchers**: only when the owner asks to run the floor. Give
 the exact command for their terminal, with the log to follow:
-`caffeinate -is uv run firm research floor` and
+`uv run firm research floor` and
 `tail -f state/logs/research-floor.log` (docs/COMMANDS.md). It runs a local
 model and Certo for hours, so it belongs in the owner's terminal, not in
 this session. Never start researchers by other means.

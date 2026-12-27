@@ -178,9 +178,10 @@ Run every Python command through `uv run ...`. Install with
 `uv pip install -e ".[dev]"`. Never install into system Python; if an
 install fails with "externally-managed-environment", stop and ask.
 
-Two machines: the **DGX Spark** runs the firm (models, data, trading stack,
-control API); the **Mac** is for development. Code must run on both
-(Linux arm64 and macOS arm64). Never assume a GPU in tests.
+One machine: the **DGX Spark** (Linux arm64) runs the firm (models, data,
+trading stack, control API), and development happens there too, in its own
+checkout. macOS is not supported (owner, 2026-12-27). Never assume a GPU in
+tests.
 
 ## Commands
 

@@ -21,9 +21,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Linux arm64 checks are required on main; macOS arm64 runs too but is
-        # informational (GitHub's macOS capacity often leaves jobs unstarted).
-        os: [ubuntu-24.04-arm, macos-latest]
+        # Both jobs are required on main, by these names.
+        os: [ubuntu-24.04-arm]
         python: ["3.12", "3.14"]           # floor and latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -35,7 +34,6 @@ jobs:
       - name: Install (locked)
         run: uv sync --locked --extra dev
       - name: OS sandbox for agent strategy code (bubblewrap)
-        if: runner.os == 'Linux'
         # Ubuntu 24.04 blocks unprivileged user namespaces by default; the
         # runner is throwaway, so allow them for bubblewrap.
         run: |

@@ -44,12 +44,11 @@ venue, instrument, timeframe, hours or "until stopped") and launch it one of
 two ways:
 
 - **Default: the owner's terminal.** Give the exact commands, ready to
-  paste: `caffeinate -is uv run firm bus up` in one terminal if the bus is
-  down, then `caffeinate -is uv run firm paper run --strategy PATH:CLASS
+  paste: `uv run firm bus up` in one terminal if the bus is
+  down, then `uv run firm paper run --strategy PATH:CLASS
   --verdict V --market M --venue X --instrument I --tf T [--hours H]`
-  (drop `caffeinate -is` on Linux, or use the systemd unit, USER_GUIDE
-  section 12). This way the run survives this session and Telegram alerts
-  work (the run reads `.env` itself; Claude Code never does). Use the
+  (or use the systemd unit, USER_GUIDE section 12). This way the run
+  survives this session and Telegram alerts work (the run reads `.env` itself; Claude Code never does). Use the
   `.venv/bin/python -m firm.control.cli` form only if `uv run` fails.
 - **`here`: a background run in this session.** Only for a short run the
   owner is watching. Start the bus in the background if it is down, then

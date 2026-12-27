@@ -72,8 +72,8 @@ and are still placeholders.
 
 ## Quick start
 
-Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/). Tested on macOS
-and Linux arm64; no GPU needed.
+Requires Python 3.12+ and [uv](https://docs.astral.sh/uv/). Tested on
+Linux arm64; no GPU needed.
 
 **The [user guide](docs/USER_GUIDE.md) walks through everything below in
 order. Every command, its options and worked examples (including an
@@ -85,8 +85,7 @@ needs the [NATS server](https://nats.io) (`nats-server`, 2.10 or later, with
 JetStream):
 
 ```bash
-brew install nats-server          # macOS
-# Linux: a release binary from github.com/nats-io/nats-server/releases
+# a release binary from github.com/nats-io/nats-server/releases, on the PATH
 nats-server --version
 ```
 
@@ -183,7 +182,7 @@ uv run mypy
 python3 scripts/check_repo.py --all
 ```
 
-CI runs all of this on Linux and macOS arm64, Python 3.12 and the latest
+CI runs all of this on Linux arm64, Python 3.12 and the latest
 release, plus a secret scan of the full history. Each firm rule in the SPEC
 has a test in `tests/invariants/`; rules not yet enforced are listed as
 expected failures, so the whole list shows in every run.
