@@ -137,7 +137,7 @@ The UK crypto regime changes in October 2027; each venue's status lives in the j
 
 ## Models and hardware
 
-The DGX Spark runs the whole firm 24/7 on mixture-of-experts models; the Mac is where you build and approve. The Spark's limit is memory bandwidth (about 273 GB/s), so large dense models are too slow: [LMSYS measured a dense 70B at 2.7 tokens/s](https://verdictbits.com/reviews/nvidia-dgx-spark-2026/), while [gpt-oss-120b decodes at about 43 tokens/s under Ollama](https://cline.bot/blog/what-a-sigkill-race-reveals-about-inference-speed).
+The DGX Spark runs the whole firm 24/7 on mixture-of-experts models; building and approving happen there too. The Spark's limit is memory bandwidth (about 273 GB/s), so large dense models are too slow: [LMSYS measured a dense 70B at 2.7 tokens/s](https://verdictbits.com/reviews/nvidia-dgx-spark-2026/), while [gpt-oss-120b decodes at about 43 tokens/s under Ollama](https://cline.bot/blog/what-a-sigkill-race-reveals-about-inference-speed).
 
 **Memory plan (128 GB shared, approximate)**
 
@@ -159,9 +159,8 @@ The DGX Spark runs the whole firm 24/7 on mixture-of-experts models; the Mac is 
 
 **Roles of each machine**
 
-- **DGX Spark:** model server, research and experiment agents, ML training, the research data store, the verifier and the research ledger.
+- **DGX Spark:** model server, research and experiment agents, ML training, the research data store, the verifier and the research ledger. Claude Code and Certo for building the harness; web UI and CLI for approvals and monitoring.
 - **Linux box (always on):** the trading stack 24/7: market workers, risk, paper simulator, execution, its own ledger, notifier. No GPU needed. It can also back up the DGX's stores.
-- **Mac:** Claude Code and Certo for building the harness; web UI and CLI for approvals and monitoring.
 - **Watchdog:** a small service off the trading machine (the Linux box for the DGX, a tiny cloud server for the Linux box) that only checks heartbeats and alerts on Telegram if one goes silent. A UPS for each always-on machine is recommended.
 
 This is the v1 deployment, not a requirement: hosts are configuration, and any service can move to another machine. Whatever runs the data and state stores needs its own backup.
@@ -249,7 +248,7 @@ Certo runs on the DGX next to the models, reached two ways: the experiment manag
 | Caller | How | Use it for |
 | --- | --- | --- |
 | Experiment manager (on the DGX) | Certo's CLI or server mode, local | Overnight and long runs; runs survive without a client attached |
-| Claude Code on the Mac | `certo mcp` over SSH stdio: `ssh dgx certo mcp --root /srv/firm/ml` | Delegating ML code tasks to local models and getting Certo's verdict back |
+| Claude Code on the DGX | `certo mcp` over stdio: `certo mcp --root /srv/firm/ml` | Delegating ML code tasks to local models and getting Certo's verdict back |
 | Firm agents (on the DGX) | `certo mcp` over local stdio | An agent asking for code it then hands to the verifier |
 
 **Rules**
@@ -342,7 +341,7 @@ Order flow: execution publishes a sized `OrderProposal`; risk answers with a `Ri
 - **Placement follows the egress gate.** A service handling private data can move within the LAN; it moves to the cloud only if its data is public or the owner opts in.
 - **Messages are durable and idempotent.** Each message has an ID; consumers can replay after a restart without acting twice.
 
-**Bus choice:** NATS with JetStream (lightweight, runs on the DGX and the Mac, per-subject permissions, durable streams). v1 runs every service on the DGX, but already through the bus, so moving one later is a config change.
+**Bus choice:** NATS with JetStream (lightweight, runs on the DGX, per-subject permissions, durable streams). v1 runs every service on the DGX, but already through the bus, so moving one later is a config change.
 
 ## Integration layer (ready for live, off in v1)
 
