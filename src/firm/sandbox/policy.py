@@ -7,6 +7,7 @@ every namespace unshared. Both give the same rules:
 - no reading file contents under the hidden roots (the owner's home, the
   repo, the data store, the state folder), except the Python install, the
   virtual environment and the firm's source, which the worker needs to run;
+- Linux: the runtime folder (`/run`) is empty;
 - no writing anywhere except the worker's own temporary folder;
 - macOS: no starting other programs (only the Python install may be
   executed, since Homebrew's Python re-executes itself) and no forking.
@@ -149,7 +150,8 @@ def seatbelt_profile(work: str, hidden: Sequence[str], readable: Sequence[str]) 
 
 def bubblewrap_args(work: str, hidden: Sequence[str], readable: Sequence[str]) -> list[str]:
     args = ["bwrap", "--die-with-parent", "--new-session", "--unshare-all"]
-    args += ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"]
+    args += ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+    args += ["--tmpfs", "/tmp", "--tmpfs", "/run"]  # /run: the host's runtime files
     for h in hidden:
         args += ["--tmpfs", h]
     for r in readable:

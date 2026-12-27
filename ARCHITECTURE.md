@@ -924,8 +924,8 @@ One worker serves a whole verification (hundreds of `signals` calls).
   profile on macOS, `bubblewrap --unshare-all` on Linux. No network, no
   reading under the home folder or the `hidden` roots (except the Python
   install, the venv and the firm's source), writes only in the worker's
-  temporary folder. macOS also forbids exec and fork; on Linux a started
-  program is in the same namespaces. `detect()` tries each backend for
+  temporary folder. macOS also forbids exec and fork; on Linux `/run` is
+  empty, and a started program is in the same namespaces. `detect()` tries each backend for
   real; with none working `start()` raises `SandboxError` and nothing
   runs (fail closed).
 - **Environment**: rebuilt from scratch (`clean_env`): no keys, no hosts,
