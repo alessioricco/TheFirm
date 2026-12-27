@@ -26,4 +26,4 @@ Add the strategy `$ARGUMENTS`.
    bar, and a changed version can't reopen the hidden out-of-sample period.
    If it fails, stop and report; propose a new hypothesis instead.
 6. The strategy file may be committed (it's code); reports, state and data
-   never are. Add a TODO.md entry for any follow-up.
+   never are. Create an issue in the tracker for any follow-up.

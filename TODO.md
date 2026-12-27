@@ -1,9 +1,9 @@
 # TODO
 
-The single place for everything that still has to be done, at any point in
-the project: next actions, owner decisions, milestone work, follow-ups,
-known bugs. Check it before starting work; update it before switching task,
-so nothing pending lives only in a chat.
+What is next and in progress is in the tracker (CLAUDE.md, "Open work"). This
+file keeps the detail behind the older open items and the record of what was
+done. New follow-ups, owner decisions and bugs become issues, not lines here.
+Tick an item here when its issue is done.
 
 Why things were decided goes in `DECISIONS.md`; how modules work goes in
 `ARCHITECTURE.md`.
