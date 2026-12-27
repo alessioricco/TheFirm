@@ -1,5 +1,5 @@
 """Certo on another machine (the DGX), the research floor on this one
-(owner, 2026-12-12; docs/CERTO.md "Certo on the DGX").
+(owner, 2026-12-12; docs/CERTO.md "Certo on another machine").
 
 The other machine runs `scripts/certo-host` as an SSH forced command with
 three verbs: `serve` (the sandboxed Certo MCP server on stdio), `prepare
