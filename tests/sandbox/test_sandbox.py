@@ -133,6 +133,14 @@ def test_the_worker_cannot_read_hidden_folders(tmp_path, backend) -> None:
     assert os.path.realpath(Path.home()) in hidden_roots(Policy())  # always hidden
 
 
+def test_the_worker_sees_an_empty_runtime_folder(tmp_path, backend) -> None:
+    if backend != "bubblewrap":
+        pytest.skip("Linux only: macOS has no /run")
+    assert os.listdir("/run")  # the host's has something to hide
+    body = "import os\nraise ValueError(f'run={os.listdir(\"/run\")}')\n"
+    assert "run=[]" in blocked(tmp_path, backend, body, Policy(imports=OS_ACCESS))
+
+
 def test_the_worker_cannot_write_outside_its_folder(tmp_path, backend) -> None:
     target = tmp_path / "escaped.txt"
     body = f"""

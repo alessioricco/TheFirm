@@ -248,6 +248,7 @@ LINUX_PROBE = textwrap.dedent(
         finally:
             s.close()
     attempt("internet", internet)
+    out["run"] = os.listdir("/run")
     url = urllib.parse.urlparse(os.environ["FIRM_CERTO_MODEL_URL"])
     with socket.create_connection((url.hostname, url.port), timeout=10) as s:
         s.sendall(b"ping"); s.shutdown(socket.SHUT_WR)
@@ -313,6 +314,7 @@ def test_inside_the_linux_sandbox(tmp_path) -> None:
         assert out["write_outside"].startswith("blocked") and not (repo / "escaped.txt").exists()
         assert out["write_workspace"] == "allowed"
         assert out["internet"].startswith("blocked")
+        assert os.listdir("/run") and out["run"] == []  # the host's runtime folder is hidden
         assert out["model"] == "pong"  # through both relays
     finally:
         model.close()
