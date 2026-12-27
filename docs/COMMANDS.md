@@ -24,7 +24,7 @@ version, `v-xxxxxxxxxxxxxxxx` a verdict. Use the ones your own runs print.
 
 - Python 3.12+, [uv](https://docs.astral.sh/uv/), then `uv sync --extra dev`.
 - The NATS server for anything that trades (`firm bus up`, `firm paper run`):
-  `brew install nats-server` on macOS, a release binary on Linux.
+  a release binary from github.com/nats-io/nats-server/releases.
 - Telegram alerts (optional): `TELEGRAM_BOT_TOKEN` and
   `TELEGRAM_OWNER_CHAT_ID` in `.env` (see [notify](#firm-notify)).
 - Two folders, both git-ignored: the **data store** (`$FIRM_DATA_ROOT`,
@@ -80,13 +80,13 @@ uv run firm notify test
 **5. Start the bus** in its own terminal, and leave it open:
 
 ```bash
-caffeinate -is uv run firm bus up        # macOS: keep the Mac awake while it runs
+uv run firm bus up
 ```
 
 **6. Start the paper run** in a second terminal:
 
 ```bash
-caffeinate -is uv run firm paper run \
+uv run firm paper run \
     --strategy examples/strategies/ma_crossover.py:MovingAverageCrossover \
     --verdict v-xxxxxxxxxxxxxxxx \
     --market crypto --venue coinbase --instrument BTC-USD --tf 1d
@@ -112,10 +112,8 @@ uv run firm journal build && uv run firm journal show   # trades so far
 For milestone 2 the run lasts at least 7 closed bars of the timeframe (a
 week on daily bars, 7 hours on 1h bars).
 
-Notes for a laptop: keep it plugged in (`caffeinate -is` stops sleep on
-power); closing the lid can still sleep it. A Wi-Fi drop shows up as a
-"feed stale" alert and no orders until the feed is back. Stopping the bus
-during a run is safe: the run says "risk heartbeat lost: no new orders",
+A network drop shows up as a "feed stale" alert and no orders until the feed
+is back. Stopping the bus during a run is safe: the run says "risk heartbeat lost: no new orders",
 and "back" when you start `firm bus up` again.
 
 ---
@@ -390,13 +388,12 @@ the identical candidate replays the sealed result.
 
 **Agent-written strategies** live in the private store
 (`<data root>/research/strategies/<dossier>/`) and are always run in the
-sandbox: a separate process under the OS sandbox (`sandbox-exec` on macOS,
-`bubblewrap` on Linux), with no network, none of your files and no keys.
+sandbox: a separate process under the OS sandbox (`bubblewrap`), with no
+network, none of your files and no keys.
 The verdict is the same as running the file directly. If no OS sandbox
 works, or the sandbox fails mid-way, nothing more is judged and the result
 is **unverified** (exit 2), never pass or fail. Inside another sandbox
-(e.g. a Claude Code session on macOS) the OS sandbox can't start: run it
-from your own terminal.
+the OS sandbox may not start: run it from your own terminal.
 
 ```bash
 uv run firm verify --strategy examples/strategies/ma_crossover.py:MovingAverageCrossover \
@@ -694,7 +691,7 @@ outside this service's risk desk until H is retired. Logs to
 | `--jurisdiction`, `--config`, `--root`, `--state-root` | as for `firm paper run` |
 
 ```bash
-caffeinate -is uv run firm paper serve --market crypto
+uv run firm paper serve --market crypto
 tail -f state/logs/paper-serve-crypto.log
 ```
 
@@ -1064,7 +1061,7 @@ the model server. Everything goes to `<state>/logs/research-floor.log`.
 | `--config`, `--root`, `--state-root` | as above |
 
 ```bash
-caffeinate -is uv run firm research floor
+uv run firm research floor
 tail -f state/logs/research-floor.log       # in another terminal
 uv run firm research pause d-20261209-1a2b3c --reason "enough for today"
 ```
