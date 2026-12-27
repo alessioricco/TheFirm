@@ -2180,6 +2180,5 @@ unstarted.
 
 The macOS sandbox code (`sandbox-exec`) and its tests stay: removing them
 touches the isolation of agent-written code and gains little. They no longer
-run in CI, so treat them as untested. The live probe of Certo's sandbox
-(`test_inside_the_sandbox` in `tests/sandbox/test_certo_sandbox.py`) runs only
-on macOS, so CI no longer runs it; the tests of its rules still run.
+run in CI, so treat them as untested. The Linux sandbox is still tested live
+in CI, Certo's included (`test_inside_the_linux_sandbox`).

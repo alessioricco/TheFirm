@@ -1,10 +1,10 @@
 """Certo runs inside the OS sandbox (owner, 2026-11-19; docs/CERTO.md).
 
 The rules are checked on any OS; what they do is checked inside the real
-macOS sandbox with a probe that tries the forbidden things: read a planted
-secret in a hidden folder (the repo stands for it), write outside the
-workspace, reach the internet; and the allowed ones: write in the
-workspace, reach the model server's port.
+sandbox (bubblewrap on Linux, Seatbelt on macOS) with a probe that tries the
+forbidden things: read a planted secret in a hidden folder (the repo stands
+for it), write outside the workspace, reach the internet; and the allowed
+ones: write in the workspace, reach the model server.
 """
 
 from __future__ import annotations
@@ -187,7 +187,7 @@ PROBE = textwrap.dedent(
 )
 
 
-@pytest.mark.skipif(sys.platform != "darwin", reason="Certo's sandbox is macOS only for now")
+@pytest.mark.skipif(sys.platform != "darwin", reason="the Seatbelt path is macOS")
 def test_inside_the_sandbox(tmp_path) -> None:
     from firm.sandbox.policy import detect
 
