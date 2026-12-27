@@ -1,5 +1,5 @@
 ---
-description: Review the planning docs against the code and each other; fix stale facts, list the rest in TODO.md.
+description: Review the planning docs against the code and each other; fix stale facts, file the rest as issues in the tracker.
 ---
 
 Review the project's docs for drift. Read `CLAUDE.md`, `docs/SPEC.md`,
@@ -21,9 +21,9 @@ Look for:
 5. **Public-repo hygiene**: anything in docs that reveals data, results,
    personal details or machine paths.
 6. **Rules without tests**: golden rules or firm rules that tests don't
-   enforce yet and that TODO.md doesn't track.
+   enforce yet and that neither the tracker nor TODO.md tracks.
 
-Fix plainly stale facts directly (one commit). Put everything else in
-TODO.md under a dated "Docs review" heading. Files you can't write
-(`.claude/`) go in TODO.md as owner edits. Report what you fixed and what
+Fix plainly stale facts directly (one commit). Create an issue in the
+tracker for everything else, with "Docs review" in the title. Files you can't write
+(`.claude/`) become "Owner:" issues. Report what you fixed and what
 you listed.
