@@ -176,7 +176,8 @@ def bubblewrap_args(box: CertoSandbox, home: Path | None = None) -> list[str]:
     hidden = sorted({home_dir, *(_real(p) for p in box.hidden)}, key=len)
     ws, tmp = _real(box.workspace), _real(box.tmp)
     args = ["bwrap", "--die-with-parent", "--new-session", "--unshare-all"]
-    args += ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc", "--tmpfs", "/tmp"]
+    args += ["--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc"]
+    args += ["--tmpfs", "/tmp", "--tmpfs", "/run"]  # /run: the host's runtime files
     for h in hidden:
         args += ["--tmpfs", h]
     for r in sorted({_real(p) for p in box.readable}):

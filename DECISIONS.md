@@ -2182,3 +2182,13 @@ The macOS sandbox code (`sandbox-exec`) and its tests stay: removing them
 touches the isolation of agent-written code and gains little. They no longer
 run in CI, so treat them as untested. The Linux sandbox is still tested live
 in CI, Certo's included (`test_inside_the_linux_sandbox`).
+
+## 2026-12-27 — The Linux sandboxes have an empty `/run`
+
+**Decision (owner, 2026-12-27).** Both bubblewrap sandboxes (agent strategies
+and Certo) mount an empty folder over `/run`, as they already do over `/tmp`.
+Sandboxed code needs nothing from the host's runtime folder. The live tests of
+both check that it is empty, in CI too.
+
+**Rejected.** Hiding chosen files under `/run`: the list differs per machine
+and changes as services are installed.
