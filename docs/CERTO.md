@@ -154,9 +154,11 @@ and reaches the model server through two small relays of the firm's
 (`firm.sandbox.relay`): one inside the sandbox listens on
 `127.0.0.1:<model port>`, one outside forwards a Unix socket in Certo's
 temporary folder to the model server. They forward bytes and read nothing.
-Hidden folders are empty and read-only. A test probes the real sandbox, here
+Hidden folders are empty and read-only. `/run` is an empty folder too: it holds
+the sockets of the machine's own services, such as Docker and the message
+buses, and Certo's agent can't reach any of them. A test probes the real sandbox, here
 and in CI (`test_inside_the_linux_sandbox`): the planted secret unreadable,
-writes outside the workspace refused, the internet blocked, the model reached
+writes outside the workspace refused, `/run` empty, the internet blocked, the model reached
 through the relays. Where no sandbox works, the firm refuses to start Certo.
 
 The macOS version (`sandbox-exec`) is still in the code but no longer tested

@@ -81,7 +81,7 @@ replay history through the real code first, live runs on short timeframes.
       from the exchange (price history comes from the warehouse).
 - [ ] The nightly cleanup of trade captures stops at an empty description file:
       report the damaged capture, keep it, and carry on with the others.
-- [ ] Update `docs/CERTO.md` for the DGX.
+- [x] (2026-12-28) Update `docs/CERTO.md` for the DGX.
 - [x] (2026-11-18, owner: "apply the best solution") **Which strategy runs
       the exit check (H):** the daily `ma_crossover`, re-verified on the clean
       dataset (7 daily bars, unattended on the Linux box, so it runs while
