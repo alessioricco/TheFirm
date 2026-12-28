@@ -6,12 +6,12 @@ project's own tests and checks and gives a verdict. The firm's researcher
 agent (milestone 3, M4) uses it to write strategy code.
 
 How it runs (owner, 2026-11-19): **Certo's MCP server, started by the firm
-itself** through the launcher `scripts/certo-mcp`, **on the Mac**, with the
-**DGX's Ollama** as the model server. It speaks MCP over stdio, so only the
-program that starts it can talk to it: no network port, no login needed,
-and no Claude Code in between. Code stays on the Mac, in the firm's private
-store, where the firm's sandbox applies; the models run on the DGX, at no
-cloud cost.
+itself** through the launcher `scripts/certo-mcp`, **on the DGX**, next to
+the model servers (the firm moved there on 2026-12-21). It speaks MCP over
+stdio, so only the program that starts it can talk to it: no network port, no
+login needed, and no Claude Code in between. Code stays in the firm's private
+store, where the firm's sandbox applies, and the models are local, at no cloud
+cost.
 
 ## Contents
 
@@ -21,28 +21,37 @@ cloud cost.
 4. [Rules](#4-rules)
 5. [Models](#5-models)
 6. [Cost and budgets](#6-cost-and-budgets)
-7. [Certo on the DGX](#7-certo-on-the-dgx)
+7. [Certo on another machine](#7-certo-on-another-machine)
 8. [Troubleshooting](#8-troubleshooting)
 
 ## 1. Set it up
 
-Once per Mac:
+Once per checkout that runs the floor:
 
-1. **Certo 0.2.4 or later** on the Mac: an existing install
-   (`certo --version`), or a checkout of its repository with its own
-   environment.
-2. **Your settings**, in a git-ignored file (the repository is public, so
-   the DGX's address and your paths never go in it):
+1. **Certo 0.2.4 or later** (0.2.7 for the fast server, section 5): an
+   existing install (`certo --version`), or a checkout of its repository with
+   its own environment.
+2. **bubblewrap**, allowed to create user namespaces: without a working
+   sandbox the firm refuses to start Certo (`no working OS sandbox`). Install
+   it with `sudo apt install bubblewrap` and check it with
+   `bwrap --unshare-all --ro-bind / / true`. On Ubuntu 24.04, with
+   `kernel.apparmor_restrict_unprivileged_userns = 1`, it needs an AppArmor
+   profile for `bwrap` that allows `userns` (needs sudo); without one, the
+   AppArmor log shows `bwrap` denied `net_admin`.
+3. **The firm's dev packages** (`uv sync --extra dev`): Certo's checks run
+   pytest in each project and can't install it offline.
+4. **Your settings**, in a git-ignored file (the repository is public, so
+   your paths never go in it):
    ```bash
    cp scripts/certo-mcp.env.example private/certo-mcp.env
    ```
    and edit `private/certo-mcp.env`:
    ```bash
-   CERTO_LLM_BASE_URL=http://<dgx-host>:11434   # required: the DGX's Ollama (as LOCAL_LLM_HOST_BACK in .env)
+   CERTO_LLM_BASE_URL=http://127.0.0.1:11434    # required: Ollama (as LOCAL_LLM_HOST_BACK in .env)
    CERTO_BIN=/path/to/certo                     # if certo isn't on the PATH
    ```
    The other settings have defaults (below); set them here to change them.
-3. Nothing else: the research manager starts `scripts/certo-mcp` when it
+5. Nothing else: the research manager starts `scripts/certo-mcp` when it
    needs Certo. (The launcher is executable; after a fresh clone, check with
    `ls -l scripts/certo-mcp`, or `chmod +x scripts/certo-mcp`.)
 
@@ -57,8 +66,9 @@ scripts/certo-mcp
 ```
 
 If it prints an error instead, see [Troubleshooting](#8-troubleshooting).
-A full check (Certo's version, its model, one small real call to the model
-on the DGX) needs an MCP client speaking to it; the research manager's own
+Run by hand like this, Certo is outside the sandbox; the research manager
+always starts it inside. A full check (Certo's version, its model, one small
+real call to the model) needs an MCP client speaking to it; the research manager's own
 check comes with the researcher loop. Checked on 2026-11-19: Certo 0.2.5
 answered, and `qwen3.8:27b` on the DGX replied in about 11 seconds at
 36 tokens per second, cost £0.
@@ -72,15 +82,15 @@ answered, and `qwen3.8:27b` on the DGX replied in about 11 seconds at
 
 | Setting | Default | Meaning |
 | --- | --- | --- |
-| `CERTO_LLM_BASE_URL` | required | the DGX's Ollama, `http://<dgx-host>:11434` |
+| `CERTO_LLM_BASE_URL` | required | Ollama, `http://127.0.0.1:11434` on the DGX |
 | `CERTO_LLM_MODEL` | `ollama/qwen4:35b-a3b-q4_K_M` | the server's default model: the research role's Ollama model (its fallback; a test keeps them equal). Every task names its model anyway |
 | `CERTO_LLM_TIMEOUT_SECONDS` | `1200` | one model call |
 | `CERTO_MAX_TASK_SECONDS` | `3600` | one task |
 | `CERTO_BIN` | `certo` | the Certo executable |
 | `FIRM_CERTO_WORKSPACE` | `<data root>/research/certo` | Certo's projects folder and its only root (also `CERTO_PROJECTS_DIR`) |
-| `FIRM_CERTO_SSH` | unset | the Mac only: run Certo on another machine through this SSH host (section 7) |
+| `FIRM_CERTO_SSH` | unset | not used: run Certo on another machine through this SSH host (section 7) |
 | `FIRM_CERTO_MODEL_URL` | unset | set by the firm inside the Linux sandbox only: replaces `CERTO_LLM_BASE_URL` with the relay on Certo's own loopback |
-| `FIRM_CERTO_EXTRA_MODEL_URLS` | unset | more model servers Certo may reach from its sandbox, a comma list of `http://<host>:<port>[/path]` (e.g. the fast server, section 5): one more open port on macOS, one more relay pair on Linux. Explicit on purpose: never read from Certo's models file, which may list cloud servers |
+| `FIRM_CERTO_EXTRA_MODEL_URLS` | unset | more model servers Certo may reach from its sandbox, a comma list of `http://<host>:<port>[/path]` (e.g. the fast server, section 5): one more relay pair each. Explicit on purpose: never read from Certo's models file, which may list cloud servers |
 | `CERTO_MODELS_FILE` | unset | Certo's models file, when it isn't in Certo's settings folder (`~/.config/certo/`); passed to Certo and made readable in its sandbox |
 | `LOCAL_LLM_HOST` | unset | where *this* machine reaches the fast OpenAI-compatible server, with its `/v1`: the researcher's own model calls use it, and the floor probes it before each Certo task. Unset: those go to Ollama. Its Ollama fallback is `LOCAL_LLM_HOST_BACK` (in `.env`; `CERTO_LLM_BASE_URL` when unset). The old names `OPENAI_LOCAL_HOST` and `OLLAMA_HOST` still work when the new one is unset |
 
@@ -113,14 +123,15 @@ The server's own messages (stderr) go to `<workspace>/.firm-certo.log`.
 
 Certo is a guard rail, not a sandbox (its own docs): its agent runs commands
 as you. So the firm starts `scripts/certo-mcp` inside the operating
-system's sandbox (owner, 2026-11-19; `firm.sandbox.certo`). The rules were
-found by running Certo in it and are as tight as Certo allows:
+system's sandbox (owner, 2026-11-19; `firm.sandbox.certo`), bubblewrap on the
+DGX. The rules were found by running Certo in it and are as tight as Certo
+allows:
 
 | | Allowed | Everything else |
 | --- | --- | --- |
-| Network | out to the model server's port (the DGX's Ollama), and name lookup | blocked: no PyPI, no web (Seatbelt filters by port, not host) |
+| Network | the model servers named in the settings, through the firm's relays | blocked: no PyPI, no web, no other port of this machine |
 | Writing | the Certo workspace, a private temporary folder, the terminal devices Certo's agent opens, `~/.openhands` (the agent engine's state) | blocked |
-| Reading | the workspace, Certo's install and `~/.config/certo`, the launcher and its settings file, the firm's Python packages, and the names (not contents) of the folders above the workspace | your home folder, the repository (and its `.env`), the data store and the state are hidden |
+| Reading | the workspace, Certo's install and `~/.config/certo`, the launcher and its settings file, the firm's Python packages, and the system's own files | your home folder, the repository (and its `.env`), the data store and the state are hidden |
 
 Two things make this work without internet:
 
@@ -137,18 +148,21 @@ Checked live (2026-11-19): a small generic task ran inside the sandbox and
 Certo verified it (pytest passed) in 78 s and 104k tokens, recorded as the
 dossier's model call.
 
-On Linux (the DGX), bubblewrap can't open one port and close the rest of
+bubblewrap can't open one port and close the rest of
 the network, so Certo gets **no network at all**, only its own loopback,
 and reaches the model server through two small relays of the firm's
 (`firm.sandbox.relay`): one inside the sandbox listens on
 `127.0.0.1:<model port>`, one outside forwards a Unix socket in Certo's
 temporary folder to the model server. They forward bytes and read nothing.
-The rest is the same as on the Mac: home, repository, data store and state
-hidden (empty and read-only), writes only to the workspace, the temporary
-folder and `~/.openhands`. Checked on the DGX (2026-12-12) with a probe:
-the planted secret unreadable, writes outside the workspace refused, the
-internet blocked, the model reached through the relays. Where no sandbox
-works, the firm refuses to start Certo.
+Hidden folders are empty and read-only. `/run` is an empty folder too: it holds
+the sockets of the machine's own services, such as Docker and the message
+buses, and Certo's agent can't reach any of them. A test probes the real sandbox, here
+and in CI (`test_inside_the_linux_sandbox`): the planted secret unreadable,
+writes outside the workspace refused, `/run` empty, the internet blocked, the model reached
+through the relays. Where no sandbox works, the firm refuses to start Certo.
+
+The macOS version (`sandbox-exec`) is still in the code but no longer tested
+(DECISIONS, 2026-12-27).
 
 ## 4. Rules
 
@@ -223,10 +237,9 @@ thinking) and keeps Ollama as its `fallback` in `config/models.yaml`:
   isn't set. Both attempts are MODEL_CALL events. A refusal by the egress
   gate is never routed around.
 
-Certo's models file on the machine that runs Certo (the DGX:
-`~/.config/certo/`, readable in the sandbox; or a file named by
-`CERTO_MODELS_FILE`). The address is as Certo sees it: on the DGX, its own
-loopback, which the Linux sandbox relays:
+Certo's models file on the DGX (`~/.config/certo/`, readable in the
+sandbox; or a file named by `CERTO_MODELS_FILE`). The address is as Certo sees
+it: its own loopback, which the sandbox relays:
 
 ```yaml
 # ~/.config/certo/models_list.yaml: a model Certo's own list doesn't have
@@ -246,10 +259,10 @@ models:
     base_url: http://127.0.0.1:8001/v1
 ```
 
-and in that machine's `private/certo-mcp.env`, the port for the sandbox:
-`FIRM_CERTO_EXTRA_MODEL_URLS=http://127.0.0.1:8001/v1`. On the Mac, in its
-`private/certo-mcp.env`: `LOCAL_LLM_HOST=http://<dgx-host>:8001/v1`.
-Check on the DGX with `certo check`: the model is listed and enabled.
+and in `private/certo-mcp.env`, the port for the sandbox:
+`FIRM_CERTO_EXTRA_MODEL_URLS=http://127.0.0.1:8001/v1`. The researcher's own
+calls need `LOCAL_LLM_HOST=http://127.0.0.1:8001/v1`, there or in `.env`.
+Check with `certo check`: the model is listed and enabled.
 
 ## 6. Cost and budgets
 
@@ -265,65 +278,48 @@ Check on the DGX with `certo check`: the model is listed and enabled.
 - A local Ollama serves one model at a time: research tasks run one at a
   time.
 
-## 7. Certo on the DGX
+## 7. Certo on another machine
 
-Certo can run on the DGX, next to the models, while the research floor stays
-on the Mac (owner, 2026-12-12). The floor reaches it over SSH with a key that
-may only run the firm's `scripts/certo-host`, which accepts three requests:
+Not used since the firm moved to the DGX (2026-12-21): the floor and Certo run
+on the same machine. The code is kept. It was built for a floor on one machine
+and Certo on another, next to the models (owner, 2026-12-12).
+
+The floor reaches Certo over SSH, with a key that may only run
+`scripts/certo-host` on the machine that has Certo. It accepts three requests:
 
 | Request | Does |
 | --- | --- |
-| `serve` | Certo's MCP server on stdio, inside the DGX's OS sandbox (bubblewrap, no network but the relay to the model), one at a time |
+| `serve` | Certo's MCP server on stdio, inside that machine's OS sandbox, one at a time |
 | `prepare <project>` | makes the project folder and its `.venv` there |
 | `fetch <project>` | sends the project's files back as a tar (not its `.venv`, caches or Certo's checkpoints) |
 
-After each task the floor copies the project back into the Mac's private
-store, which stays the copy the firm reads and verifies: Certo's MCP tools
-report which files a run changed but can't return their contents. The model
-is still named by the Mac on every task, and every task is still recorded in
-the Mac's ledger. The DGX holds Certo's projects only: no data store, state,
+After each task the floor copies the project back into its own private store,
+which stays the copy the firm reads and verifies. The ledger stays with the
+floor: the Certo machine holds Certo's projects only, no data store, state,
 ledger or keys.
 
-**Set it up (once):**
+To use it:
 
-1. On the DGX, a checkout of the firm (code only), with its environment:
-   `git clone ... /path/to/firm && cd /path/to/firm && uv sync --extra dev`
-   (the dev extras bring pytest, which Certo's checks run in each project;
-   without them `prepare` refuses, as Certo can't install it offline).
-2. Its settings, in that checkout's git-ignored `private/certo-mcp.env`
-   (the model server is local there):
-   ```bash
-   CERTO_LLM_BASE_URL=http://127.0.0.1:11434
-   CERTO_BIN=/path/to/certo
-   ```
-3. bubblewrap must be allowed to create user namespaces. On Ubuntu 24.04,
-   with `kernel.apparmor_restrict_unprivileged_userns = 1`, it isn't, and
-   the firm refuses to start Certo there (`no working OS sandbox`); the
-   AppArmor log shows `bwrap` denied `net_admin`. One fix is an AppArmor
-   profile for `bwrap` that allows `userns` (your system's choice; needs
-   sudo). Check with `bwrap --unshare-all --ro-bind / / true`.
-4. On the Mac, a key for this only, and on the DGX its line in
-   `~/.ssh/authorized_keys`, restricted to the launcher:
+1. On the machine that runs Certo, set up a checkout as in section 1.
+2. Allow the floor's key there, in `~/.ssh/authorized_keys`, for the launcher
+   only:
    ```text
    command="/path/to/firm/scripts/certo-host",restrict ssh-ed25519 AAAA... firm-floor
    ```
-   and a host alias for it in the Mac's `~/.ssh/config` (say `certo-dgx`).
-5. On the Mac, in `private/certo-mcp.env`, keep `CERTO_LLM_BASE_URL` (the
-   researcher's own model calls use it) and add:
-   ```bash
-   FIRM_CERTO_SSH=certo-dgx
-   ```
-   Without `FIRM_CERTO_SSH`, Certo runs on the Mac as before.
+3. On the floor's machine, add a host alias in `~/.ssh/config` (say
+   `certo-dgx`), and `FIRM_CERTO_SSH=certo-dgx` in `private/certo-mcp.env`.
 
 Check it: `ssh certo-dgx prepare check` prints nothing and exits 0;
-`ssh certo-dgx shell` is refused.
+`ssh certo-dgx shell` is refused. When it is no longer used, remove the key's
+line from `authorized_keys`.
 
 ## 8. Troubleshooting
 
 | Symptom | What to do |
 | --- | --- |
-| `CERTO_LLM_BASE_URL: set CERTO_LLM_BASE_URL (Ollama on the DGX, ...) in <file>` | Create `private/certo-mcp.env` from `scripts/certo-mcp.env.example` and set the DGX's address. |
+| `CERTO_LLM_BASE_URL: set CERTO_LLM_BASE_URL (Ollama on the DGX, ...) in <file>` | Create `private/certo-mcp.env` from `scripts/certo-mcp.env.example` and set Ollama's address. |
 | `exec: certo: not found` | Set `CERTO_BIN` in `private/certo-mcp.env` to your Certo executable. |
 | `permission denied: scripts/certo-mcp` | `chmod +x scripts/certo-mcp` |
-| The model doesn't answer | Is Ollama on the DGX reachable? `curl http://<dgx-host>:11434/api/tags` lists its models; is the research model (`config/models.yaml`) among them? |
+| `no working OS sandbox` | bubblewrap is missing or may not create user namespaces: section 1, step 2. |
+| The model doesn't answer | Is Ollama running? `curl http://127.0.0.1:11434/api/tags` lists its models; is the research model (`config/models.yaml`) among them? |
 | A task stops after an hour | `CERTO_MAX_TASK_SECONDS` (default 3600): split the task, or raise it in `private/certo-mcp.env`. |

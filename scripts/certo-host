@@ -1,5 +1,5 @@
 #!/bin/sh
-# Certo for a research floor on another machine (docs/CERTO.md "Certo on the DGX").
+# Certo for a research floor on another machine (docs/CERTO.md "Certo on another machine").
 #
 # Meant as an SSH key's forced command on the machine that runs Certo:
 #   command="/path/to/firm/scripts/certo-host",restrict ssh-ed25519 AAAA... firm-floor

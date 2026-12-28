@@ -138,16 +138,14 @@ an invariant test to make other work pass: stop and ask.
   to the ledger.
 - Certo (owner, 2026-11-19): the firm starts Certo's MCP server itself with
   the launcher `scripts/certo-mcp` (stdio, no Claude Code in between), on
-  the machine that runs the floor (the Mac until 2026-12-21; the DGX since
-  the firm moved there, owner 2026-12-21), with the DGX's models as its servers (research role
+  the DGX, with its local models as the servers (research role
   `qwen4:35b-a3b-q4_K_M` since 2026-12-12), rooted in the private store (`<data root>/research/certo`).
   Machine-specific settings in the git-ignored `private/certo-mcp.env`.
   Setup and rules: `docs/CERTO.md`. Never expose `certo mcp` or
   `certo serve` as a network port (no authentication), and never give it a
   root that contains risk config, `.env` or the ledger. From this Claude
   Code session, send Certo only generic code tasks, never private strategy
-  data. (Certo 0.2.4 is also on the DGX behind an SSH forced-command key;
-  the research floor moves there later.)
+  data.
 - Message bus: NATS with JetStream. Message schemas live in
   `src/firm/core/messages/` with a version field; a contract test checks
   every publisher and consumer against them. v1 runs every service on the
