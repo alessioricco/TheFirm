@@ -1,9 +1,9 @@
 # TODO
 
 What is next and in progress is in the tracker (CLAUDE.md, "Open work"). This
-file keeps the detail behind the older open items and the record of what was
-done. New follow-ups, owner decisions and bugs become issues, not lines here.
-Tick an item here when its issue is done.
+file stays in use, as a simple backup of it: always update both. A new follow-up,
+owner decision or bug gets an issue and one line here. Tick it here when its
+issue is done.
 
 Why things were decided goes in `DECISIONS.md`; how modules work goes in
 `ARCHITECTURE.md`.
@@ -77,6 +77,11 @@ replay history through the real code first, live runs on short timeframes.
       at least 7 closed bars of the strategy's timeframe (e.g. 7 hours on
       1h), deciding on every bar. SPEC updated in the same PR.
 - [ ] Owner: define "proven on paper" (candidate for real money) in trades.
+- [ ] Owner: decide whether paper trading may keep reading live prices directly
+      from the exchange (price history comes from the warehouse).
+- [ ] The nightly cleanup of trade captures stops at an empty description file:
+      report the damaged capture, keep it, and carry on with the others.
+- [ ] Update `docs/CERTO.md` for the DGX.
 - [x] (2026-11-18, owner: "apply the best solution") **Which strategy runs
       the exit check (H):** the daily `ma_crossover`, re-verified on the clean
       dataset (7 daily bars, unattended on the Linux box, so it runs while
