@@ -107,9 +107,10 @@ def test_the_installer_writes_every_unit() -> None:
         assert unit.name in script.split("daemon-reload")[0], unit.name
 
 
-def test_a_failed_update_alerts_the_owner() -> None:
-    update = (REPO / "deploy" / "systemd" / "firm-data-update.service").read_text()
-    assert "OnFailure=firm-alert@%N.service" in update.split("[Service]")[0]
+def test_a_failed_daily_job_alerts_the_owner() -> None:
+    for name in ("firm-data-update.service", "firm-data-retention.service"):
+        job = (REPO / "deploy" / "systemd" / name).read_text()
+        assert "OnFailure=firm-alert@%N.service" in job.split("[Service]")[0], name
     alert = (REPO / "deploy" / "systemd" / "firm-alert@.service").read_text()
     (start,) = [ln for ln in alert.splitlines() if ln.startswith("ExecStart=")]
     argv = shlex.split(start.split("/.venv/bin/firm ", 1)[1].replace("%i", "firm-data-update"))

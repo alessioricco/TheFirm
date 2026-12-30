@@ -93,7 +93,9 @@ about a million a day). `firm-data-retention.timer` runs daily at 01:30 UTC:
 `firm data purge --confirm` deletes live trade captures older than
 `config/data/retention.yaml` allows (unless a dataset version cites them;
 each deletion is listed in `<data root>/purges/`), then `firm data
-compress-captures` compresses anything still stored uncompressed.
+compress-captures` compresses anything still stored uncompressed. A capture
+left unreadable by a sudden power-off is listed in the log and left in place. If
+the job fails, the owner is told on Telegram, as in 4c.
 
 ```bash
 systemctl --user enable --now firm-data-retention.timer

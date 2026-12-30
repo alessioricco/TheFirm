@@ -9,6 +9,7 @@ versions built from them stay byte-identical.
 
 from __future__ import annotations
 
+import os
 from datetime import UTC, datetime
 
 import pyarrow as pa
@@ -18,7 +19,7 @@ from firm.core.moved import StoreMovedError, mark_moved
 from firm.data.compact import compress_captures
 from firm.data.dataset import build_dataset
 from firm.data.normalize import normalize_trades
-from firm.data.store import StoreError, iter_captures, sha256_bytes, write_capture
+from firm.data.store import StoreError, iter_captures, sha256_bytes, write_capture, write_once
 from firm.data.synthetic import seed_trades
 
 AT = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
@@ -98,6 +99,30 @@ def test_a_capture_that_fails_its_checksum_is_left_alone_and_reported(tmp_path) 
     report = compress_captures(tmp_path, kind="trades")
     assert report.compressed == 0 and len(report.refused) == 1
     assert cap.path.is_file() and not cap.path.with_name(cap.path.name + ".zst").exists()
+
+
+def test_a_damaged_sidecar_is_reported_and_the_rest_still_compressed(tmp_path, capsys) -> None:
+    cap = _capture(tmp_path)
+    broken = cap.path.with_name("20260101T000000Z_00000000.meta.json")
+    broken.write_bytes(b"")
+    report = compress_captures(tmp_path, kind="trades")
+    assert report.compressed == 1
+    (why,) = report.damaged
+    assert not report.refused and why.startswith(f"{broken}: unreadable sidecar")
+    assert broken.exists()
+    from firm.control.cli import main
+
+    # the nightly job reports it every time but doesn't end as failed
+    assert main(["data", "compress-captures", "--root", str(tmp_path)]) == 0
+    assert f"left alone: {broken}" in capsys.readouterr().out
+
+
+def test_a_file_is_on_disk_before_it_gets_its_name(tmp_path, monkeypatch) -> None:
+    """A sudden power-off must not leave an empty file under the final name."""
+    path, seen = tmp_path / "a.json", []
+    monkeypatch.setattr("os.fsync", lambda fd: seen.append((os.fstat(fd).st_size, path.exists())))
+    write_once(path, b"payload")
+    assert seen == [(7, False)] and path.read_bytes() == b"payload"
 
 
 def test_a_moved_store_is_not_compressed(tmp_path) -> None:

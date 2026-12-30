@@ -21,7 +21,7 @@ from firm.data.dataset import build_dataset
 from firm.data.normalize import normalize_trades
 from firm.data.reference import InstrumentRecord, write_instrument
 from firm.data.retention import purge_live_trades
-from firm.data.store import iter_captures, write_capture
+from firm.data.store import StoreError, iter_captures, write_capture
 from firm.data.synthetic import seed_trades
 
 NOW = datetime(2026, 12, 21, 12, 0, tzinfo=UTC)
@@ -141,3 +141,28 @@ def test_the_rule_is_strict_configuration(tmp_path) -> None:
     (bad / "retention.yaml").write_text("retention: default\nlive_trades_keep_days: 0\n")
     with pytest.raises(ConfigError):
         load_retention(tmp_path)
+
+
+def test_a_damaged_sidecar_is_reported_and_the_rest_still_purged(tmp_path, capsys) -> None:
+    """A sudden power-off left a capture with empty files; the daily purge stopped on it."""
+    from firm.control.cli import main
+    from verify_helpers import REPO
+
+    _record(tmp_path)
+    long_ago = datetime.now(UTC) - timedelta(days=400)
+    bad = _live(tmp_path, long_ago, 1)
+    old = _live(tmp_path, long_ago + timedelta(days=1), 2)
+    sidecar = bad.path.with_name(bad.path.name.split(".")[0] + ".meta.json")
+    sidecar.write_bytes(b"")
+    bad.path.write_bytes(b"")
+
+    config = str(REPO / "config")
+    assert main(["data", "purge", "--confirm", "--root", str(tmp_path), "--config", config]) == 0
+    out = capsys.readouterr().out
+    assert "deleted 1 live trade capture(s)" in out
+    assert f"left alone: {sidecar}: unreadable sidecar" in out
+    assert not old.path.exists()
+    assert sidecar.exists() and bad.path.exists()
+
+    with pytest.raises(StoreError, match="unreadable sidecar"):  # readers of the data still stop
+        list(iter_captures(tmp_path, kind="trades"))

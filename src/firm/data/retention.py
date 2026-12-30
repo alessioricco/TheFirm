@@ -30,6 +30,7 @@ class PurgeReport:
     kept_cited: int = 0
     bytes_freed: int = 0  # on disk (compressed where it was)
     log: Path | None = None
+    damaged: list[str] = field(default_factory=list)  # "<path>: why"; left in place
 
 
 def cited_captures(root: Path) -> set[str]:
@@ -54,7 +55,7 @@ def purge_live_trades(
     live = set(streams.available())
     cited = cited_captures(root)
     report = PurgeReport()
-    for cap in iter_captures(root, kind="trades"):
+    for cap in iter_captures(root, kind="trades", damaged=report.damaged):
         if cap.meta.provider not in live or cap.meta.captured_at is None:
             continue
         if cap.meta.captured_at >= cutoff:

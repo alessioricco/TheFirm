@@ -133,7 +133,8 @@ checks that the new file decompresses to the same checksum, updates the
 sidecar (`compression: zstd`; the payload's `sha256` and `bytes` stay the
 same) and deletes the uncompressed file. Normalised files and dataset
 versions built from the captures come out byte-identical. A capture that fails
-its checksum is listed and left exactly as it is (exit 1). Safe to run again:
+its checksum is listed and left exactly as it is (exit 1). One whose sidecar
+can't be read is listed and left too, without failing. Safe to run again:
 it compresses only what is left, and tidies up after an interrupted run.
 
 ```bash
@@ -157,7 +158,8 @@ paper run) older than `live_trades_keep_days` in `config/data/retention.yaml`
 is kept, so every dataset stays rebuildable from raw. REST captures, bars
 and everything else are never touched. Before deleting, it writes a purge
 log, `<data root>/purges/purge-<time>.json`, listing each capture with its
-checksum. Without `--confirm` it only says what it would delete. On the
+checksum. A capture whose sidecar can't be read is listed and left in place.
+Without `--confirm` it only says what it would delete. On the
 DGX, `firm-data-retention.timer` runs it daily (`deploy/README.md`).
 
 ```bash

@@ -236,9 +236,9 @@ def _cmd_compress(args: argparse.Namespace) -> int:
         )
     if r.leftovers_removed:
         print(f"removed {r.leftovers_removed} uncompressed file(s) left by an interrupted run")
-    for why in r.refused:
+    for why in r.damaged + r.refused:
         print(f"left alone: {why}")
-    return 1 if r.refused else 0
+    return 1 if r.refused else 0  # an unreadable sidecar can't be repaired: reported, not failed
 
 
 def _cmd_purge(args: argparse.Namespace) -> int:
@@ -268,6 +268,8 @@ def _cmd_purge(args: argparse.Namespace) -> int:
             print(f"listed in {r.log}")
     if r.kept_cited:
         print(f"kept {r.kept_cited} old capture(s) a dataset version cites")
+    for why in r.damaged:
+        print(f"left alone: {why}")
     return 0
 
 

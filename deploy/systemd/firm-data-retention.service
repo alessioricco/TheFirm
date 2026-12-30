@@ -6,6 +6,7 @@
 [Unit]
 Description=The firm: retention of raw live trade captures
 Documentation=file://@REPO@/deploy/README.md
+OnFailure=firm-alert@%N.service
 
 [Service]
 Type=oneshot
