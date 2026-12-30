@@ -79,7 +79,7 @@ replay history through the real code first, live runs on short timeframes.
 - [ ] Owner: define "proven on paper" (candidate for real money) in trades.
 - [ ] Owner: decide whether paper trading may keep reading live prices directly
       from the exchange (price history comes from the warehouse).
-- [ ] The nightly cleanup of trade captures stops at an empty description file:
+- [x] (2026-12-30) The nightly cleanup of trade captures stops at an empty description file:
       report the damaged capture, keep it, and carry on with the others.
 - [x] (2026-12-28) Update `docs/CERTO.md` for the DGX.
 - [x] (2026-11-18, owner: "apply the best solution") **Which strategy runs

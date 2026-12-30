@@ -2192,3 +2192,19 @@ both check that it is empty, in CI too.
 
 **Rejected.** Hiding chosen files under `/run`: the list differs per machine
 and changes as services are installed.
+
+## 2026-12-30 — Captures and a sudden power-off
+
+**Context.** A power cut left one live trade capture as two empty files, although
+files are written under a temporary name and then renamed: the rename reached
+the disk before the content. The nightly cleanup then stopped at it every night.
+
+**Decision.** A file is forced to disk before it gets its final name (measured at
+about 1 ms per capture). The cleanup lists a capture whose sidecar can't be read,
+leaves it in place and carries on without failing: it can't be repaired, and a
+job that fails every night hides the next real failure. A payload that fails its
+checksum still fails the job, and code that reads the data still stops at an
+unreadable sidecar. The job's failure now alerts the owner.
+
+**Rejected.** Deleting the damaged capture automatically (raw data is only ever
+deleted by the retention rule).

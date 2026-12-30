@@ -5,7 +5,7 @@ new ones are written zstd-compressed. `compress_captures` brings the older
 ones to the same form, one capture at a time:
 
 1. read the capture (its checksum is verified: a damaged one is reported and
-   left exactly as it is);
+   left exactly as it is, and so is one whose sidecar can't be read);
 2. write the compressed file next to it (`<name>.jsonl.zst`, written once);
 3. read that file back and check it decompresses to the same checksum;
 4. replace the sidecar with one that says `compression: zstd` (the same
@@ -30,6 +30,7 @@ from firm.data.store import (
     canonical_json,
     capture_suffix,
     iter_captures,
+    replace_file,
     sha256_bytes,
     write_once,
     zstd_decompress,
@@ -44,13 +45,7 @@ class CompactReport:
     bytes_after: int = 0
     refused: list[str] = field(default_factory=list)  # "<path>: why"
     leftovers_removed: int = 0
-
-
-def _replace(path: Path, data: bytes) -> None:
-    refuse_if_moved(path)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(data)
-    tmp.replace(path)
+    damaged: list[str] = field(default_factory=list)  # unreadable sidecar; left in place
 
 
 def compress_captures(
@@ -59,7 +54,7 @@ def compress_captures(
     """Compress every uncompressed capture of `kind` (and `provider`) under `root`."""
     refuse_if_moved(root / "raw")
     report = CompactReport()
-    for cap in iter_captures(root, kind=kind, provider=provider):
+    for cap in iter_captures(root, kind=kind, provider=provider, damaged=report.damaged):
         if cap.meta.compression != "none":
             old = cap.path.with_name(
                 cap.path.name.removesuffix(capture_suffix(cap.meta.format, cap.meta.compression))
@@ -86,10 +81,10 @@ def compress_captures(
             raise StoreError(f"{new_path}: does not decompress to the capture's payload")
         meta = cap.meta.model_copy(update={"compression": "zstd"})
         stem = cap.path.name.removesuffix(capture_suffix(cap.meta.format, "none"))
-        _replace(
+        refuse_if_moved(cap.path)
+        replace_file(
             cap.path.with_name(f"{stem}.meta.json"), canonical_json(meta.model_dump(mode="json"))
         )
-        refuse_if_moved(cap.path)
         cap.path.unlink()
         report.bytes_after += len(packed)
     return report

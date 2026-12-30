@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import AwareDatetime, Field
+from pydantic import AwareDatetime, Field, ValidationError
 
 from firm.core.base import FirmModel, Id, Sha256
 from firm.core.moved import refuse_if_moved
@@ -71,6 +71,17 @@ def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
+def replace_file(path: Path, data: bytes) -> None:
+    """Write `data` to `path` in one step. On disk before the rename: a machine that
+    stops suddenly must not leave an empty file under the final name."""
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("wb") as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+    tmp.replace(path)
+
+
 def write_once(path: Path, data: bytes) -> bool:
     """Write `data` atomically. Same bytes already there: no-op. Different bytes: error."""
     refuse_if_moved(path)  # one writer: a store that moved is read-only here
@@ -79,9 +90,7 @@ def write_once(path: Path, data: bytes) -> bool:
             raise StoreError(f"refusing to overwrite {path} with different content")
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(path.name + ".tmp")
-    tmp.write_bytes(data)
-    tmp.replace(path)
+    replace_file(path, data)
     return True
 
 
@@ -222,8 +231,13 @@ def iter_captures(
     kind: str | None = None,
     provider_symbol: str | None = None,
     tf: str | None = None,
+    damaged: list[str] | None = None,
 ) -> Iterator[Capture]:
-    """Captures matching the filters, ordered by file name (capture time, then hash)."""
+    """Captures matching the filters, ordered by file name (capture time, then hash).
+
+    An unreadable sidecar is an error, unless the caller passes `damaged`: then it
+    is added there ("<path>: why") and skipped.
+    """
     base = root / "raw"
     pattern = "/".join(
         f"{key}={path_value(value) if value is not None else '*'}"
@@ -235,7 +249,14 @@ def iter_captures(
     )
     metas = sorted(base.glob(f"{pattern}/**/*.meta.json"))
     for meta_path in metas:
-        meta = CaptureMeta.model_validate_json(meta_path.read_text())
+        try:
+            meta = CaptureMeta.model_validate_json(meta_path.read_bytes())
+        except ValidationError as exc:
+            why = f"{meta_path}: unreadable sidecar ({exc.errors()[0]['msg']})"
+            if damaged is None:
+                raise StoreError(why) from exc
+            damaged.append(why)
+            continue
         if tf is not None and meta.tf != tf:
             continue
         stem = meta_path.name.removesuffix(".meta.json")
